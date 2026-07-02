@@ -1,0 +1,1705 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Altrex Cascade — CNG Logistics Console</title>
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
+:root{
+  --mother:#14b8a6; --daughter:#8b5cf6; --transit:#f59e0b; --alert:#e6435f; --warn:#d6a52a; --ok:#2bb673;
+  --font-display:'IBM Plex Sans', Arial, sans-serif;
+  --font-mono:'IBM Plex Mono','Courier New', monospace;
+  --radius:10px; --sidebar-w:230px;
+}
+html[data-theme="dark"]{
+  --bg:#080b0e; --panel:#0f1418; --panel-2:#151b20; --panel-3:#1a2127;
+  --line:#212a30; --text:#dde3e6; --text-dim:#aab2b6; --muted:#697178;
+  --shadow:0 8px 24px rgba(0,0,0,.35); --sidebar-bg:#0a0e11; --topbar-bg:rgba(8,11,14,.85);
+}
+html[data-theme="light"]{
+  --bg:#f2f4f4; --panel:#ffffff; --panel-2:#fafbfb; --panel-3:#f0f2f2;
+  --line:#e2e6e6; --text:#1a2124; --text-dim:#454f52; --muted:#788084;
+  --shadow:0 4px 18px rgba(20,30,30,.07); --sidebar-bg:#141b1e; --topbar-bg:rgba(255,255,255,.85);
+}
+*{box-sizing:border-box; margin:0; padding:0;}
+html,body{height:100%;}
+body{background:var(--bg); color:var(--text); font-family:var(--font-display); display:flex; min-height:100vh;}
+a{color:inherit; text-decoration:none;}
+::-webkit-scrollbar{width:6px; height:6px;}
+::-webkit-scrollbar-thumb{background:var(--line); border-radius:6px;}
+
+/* ===== Sidebar ===== */
+.sidebar{width:var(--sidebar-w); flex-shrink:0; background:var(--sidebar-bg); border-right:1px solid rgba(255,255,255,.06);
+  display:flex; flex-direction:column; padding:18px 14px; position:fixed; left:0; top:0; height:100vh; z-index:40; transition:width .2s ease; overflow-y:auto;}
+.sidebar.collapsed{width:66px; padding:18px 10px;}
+.brand{display:flex; align-items:center; gap:10px; padding:4px 6px 18px; position:relative;}
+.brand .mark{width:32px; height:32px; border-radius:8px; flex-shrink:0; background:linear-gradient(135deg,#14b8a6,#8b5cf6);
+  display:flex; align-items:center; justify-content:center; font-family:var(--font-mono); font-weight:700; color:#04201c; font-size:12px;}
+.brand-text h1{font-size:14.5px; color:#fff; font-weight:600;}
+.brand-text p{font-size:10px; color:#8a9296; font-family:var(--font-mono); margin-top:1px;}
+.sidebar.collapsed .brand-text{display:none;}
+.sidebar.collapsed .brand{justify-content:center;}
+.collapse-btn{position:absolute; top:20px; right:-11px; width:22px; height:22px; border-radius:50%; background:var(--panel-2);
+  border:1px solid var(--line); display:flex; align-items:center; justify-content:center; cursor:pointer; color:var(--text-dim); z-index:5;}
+.collapse-btn svg{width:12px; height:12px; transition:transform .2s;}
+.sidebar.collapsed .collapse-btn svg{transform:rotate(180deg);}
+.navgroup{margin-top:8px;}
+.navgroup .glabel{font-size:10px; text-transform:uppercase; letter-spacing:.8px; color:#5d6568; padding:13px 10px 6px; font-family:var(--font-mono);}
+.sidebar.collapsed .glabel{display:none;}
+.navitem{display:flex; align-items:center; gap:11px; padding:9px 10px; border-radius:7px; color:#aab2b6; font-size:13px;
+  cursor:pointer; margin-bottom:2px; transition:background .15s,color .15s; position:relative;}
+.navitem svg{width:16px; height:16px; flex-shrink:0; opacity:.85;}
+.navitem:hover{background:rgba(255,255,255,.05); color:#fff;}
+.navitem.active{background:rgba(255,255,255,.08); color:#fff;}
+.navitem.active::before{content:''; position:absolute; left:-14px; top:8px; bottom:8px; width:3px;
+  background:linear-gradient(var(--mother),var(--daughter)); border-radius:0 3px 3px 0;}
+.navitem .badge-count{margin-left:auto; font-family:var(--font-mono); font-size:10px; background:rgba(244,63,94,.18); color:#ff8095; padding:1px 6px; border-radius:8px;}
+.navitem .badge-tr{margin-left:auto; font-family:var(--font-mono); font-size:10px; background:rgba(245,158,11,.18); color:#fbbf24; padding:1px 6px; border-radius:8px;}
+.sidebar.collapsed .navitem span:not(.badge-count):not(.badge-tr){display:none;}
+.sidebar.collapsed .navitem .badge-count, .sidebar.collapsed .navitem .badge-tr{display:none;}
+.sidebar.collapsed .navitem{justify-content:center;}
+.sidebar.collapsed .navitem:hover::after{content:attr(data-label); position:absolute; left:58px; top:50%; transform:translateY(-50%);
+  background:#1c2326; color:#fff; padding:5px 10px; border-radius:6px; font-size:11px; white-space:nowrap; box-shadow:0 4px 14px rgba(0,0,0,.3); z-index:30;}
+.sidebar-foot{margin-top:auto; padding-top:14px; border-top:1px solid rgba(255,255,255,.06);}
+.user-row{display:flex; align-items:center; gap:9px; padding:8px 6px; border-radius:8px;}
+.avatar{width:28px; height:28px; border-radius:50%; background:linear-gradient(135deg,#14b8a6,#8b5cf6); display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:600; color:#04201c; font-family:var(--font-mono);}
+.user-row .uname{font-size:12px; color:#dde3e6; font-weight:500;}
+.user-row .urole{font-size:10px; color:#8a9296;}
+.sidebar.collapsed .user-row .uname, .sidebar.collapsed .user-row .urole{display:none;}
+
+/* ===== Main ===== */
+.main{flex:1; min-width:0; display:flex; flex-direction:column; margin-left:var(--sidebar-w); transition:margin-left .2s ease;}
+body.sidebar-collapsed .main{margin-left:66px;}
+.topbar{position:sticky; top:0; z-index:50; backdrop-filter:blur(10px); background:var(--topbar-bg); border-bottom:1px solid var(--line);
+  padding:13px 26px; display:flex; align-items:center; justify-content:space-between; gap:20px;}
+.crumb{font-size:13px; color:var(--text-dim);}
+.crumb b{color:var(--text); font-weight:600;}
+.topbar-right{display:flex; align-items:center; gap:10px;}
+.hamburger{display:none;}
+.searchbox{display:flex; align-items:center; gap:7px; background:var(--panel-3); border:1px solid var(--line); border-radius:8px; padding:7px 11px; font-size:12px; color:var(--muted); width:230px;}
+.searchbox svg{width:14px; height:14px; opacity:.7;}
+.searchbox input{background:none; border:none; outline:none; color:var(--text); font-size:12px; width:100%; font-family:var(--font-display);}
+.iconbtn{width:34px; height:34px; border-radius:8px; border:1px solid var(--line); background:var(--panel-3); display:flex; align-items:center; justify-content:center; cursor:pointer; position:relative; color:var(--text-dim);}
+.iconbtn:hover{background:var(--panel-2); color:var(--text);}
+.iconbtn svg{width:16px; height:16px;}
+.iconbtn .ping{position:absolute; top:6px; right:7px; width:6px; height:6px; border-radius:50%; background:var(--alert); display:none;}
+.theme-toggle{display:flex; align-items:center; background:var(--panel-3); border:1px solid var(--line); border-radius:999px; padding:3px; gap:2px;}
+.theme-toggle button{border:none; background:none; padding:5px 9px; border-radius:999px; cursor:pointer; color:var(--muted); display:flex; align-items:center; gap:5px; font-size:11px; font-family:var(--font-mono);}
+.theme-toggle button svg{width:13px; height:13px;}
+.theme-toggle button.active{background:var(--panel); color:var(--text); box-shadow:0 1px 3px rgba(0,0,0,.15);}
+
+.content{padding:22px 26px 40px; flex:1;}
+.view{display:none; animation:fadein .3s ease;}
+.view.active{display:block;}
+@keyframes fadein{from{opacity:0; transform:translateY(6px);} to{opacity:1; transform:translateY(0);}}
+.page-head{display:flex; align-items:flex-end; justify-content:space-between; margin-bottom:20px; flex-wrap:wrap; gap:12px;}
+.page-head h2{font-size:21px; font-weight:600; letter-spacing:-.2px;}
+.page-head p{font-size:12.5px; color:var(--muted); margin-top:4px;}
+.live-dot{display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--ok); margin-right:7px; box-shadow:0 0 0 0 rgba(43,182,115,.6); animation:pulse 1.8s infinite;}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(43,182,115,.55);}70%{box-shadow:0 0 0 7px rgba(43,182,115,0);}100%{box-shadow:0 0 0 0 rgba(43,182,115,0);}}
+.live-tag{font-family:var(--font-mono); font-size:11px; color:var(--muted);}
+.btn{font-size:12.5px; font-weight:500; padding:9px 15px; border-radius:8px; border:1px solid var(--line); background:var(--panel-2); color:var(--text); cursor:pointer;}
+.btn:hover{background:var(--panel-3);}
+.btn.primary{background:linear-gradient(135deg,#14b8a6,#8b5cf6); border:none; color:#04201c; font-weight:600;}
+.btn svg{width:13px; height:13px; vertical-align:-2px; margin-right:5px;}
+
+/* KPI */
+.kpis{display:grid; grid-template-columns:repeat(5,1fr); gap:13px; margin-bottom:18px;}
+.kpi{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:15px 16px; position:relative; overflow:hidden; box-shadow:var(--shadow);}
+.kpi .accent{position:absolute; left:0; top:0; bottom:0; width:3px;}
+.kpi .label{font-size:10.5px; color:var(--muted); text-transform:uppercase; letter-spacing:.7px; font-family:var(--font-mono);}
+.kpi .value{font-family:var(--font-mono); font-size:24px; font-weight:600; margin-top:7px;}
+.kpi .delta{font-size:11px; margin-top:5px; font-family:var(--font-mono);}
+.kpi .delta.up{color:var(--ok);} .kpi .delta.down{color:var(--alert);}
+
+.panel{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:17px; box-shadow:var(--shadow); position:relative; overflow:hidden; min-width:0;}
+.panel h3{font-size:12.5px; font-weight:600; text-transform:uppercase; letter-spacing:.5px; color:var(--muted); margin-bottom:14px; display:flex; align-items:center; justify-content:space-between;}
+.panel h3 span.tag{font-family:var(--font-mono); font-size:10px; color:var(--text); background:var(--panel-3); padding:2px 7px; border-radius:5px; border:1px solid var(--line);}
+.grid2{display:grid; grid-template-columns:1.5fr 1fr; gap:14px;}
+.grid3{display:grid; grid-template-columns:repeat(3,1fr); gap:14px;}
+canvas{max-height:230px; width:100% !important;}
+
+.feed{display:flex; flex-direction:column; max-height:330px; overflow-y:auto;}
+.ev{display:grid; grid-template-columns:58px 9px 1fr; gap:10px; align-items:start; padding:9px 2px; border-bottom:1px solid var(--line); font-size:12px; animation:slidein .35s ease;}
+@keyframes slidein{from{opacity:0; transform:translateY(-6px);} to{opacity:1; transform:translateY(0);}}
+.ev .t{font-family:var(--font-mono); color:var(--muted); font-size:10.5px; padding-top:2px;}
+.ev .b{width:7px; height:7px; border-radius:50%; margin-top:5px;}
+.ev .msg b{font-weight:600;}
+.ev .msg .meta{color:var(--muted); font-size:10.5px; display:block; margin-top:2px; font-family:var(--font-mono);}
+
+table{width:100%; border-collapse:collapse; font-size:12px;}
+th{text-align:left; font-family:var(--font-mono); font-size:10px; color:var(--muted); text-transform:uppercase; padding:8px; border-bottom:1px solid var(--line); letter-spacing:.5px;}
+td{padding:9px 8px; border-bottom:1px solid var(--line); font-family:var(--font-mono); font-size:11.5px;}
+tr:hover td{background:var(--panel-2); cursor:pointer;}
+.badge{padding:2px 7px; border-radius:5px; font-size:10px; font-family:var(--font-mono);}
+.badge.ok{background:rgba(43,182,115,.13); color:var(--ok);}
+.badge.warn{background:rgba(214,165,42,.15); color:var(--warn);}
+.badge.alert{background:rgba(230,67,95,.13); color:var(--alert);}
+.badge.transit{background:rgba(245,158,11,.15); color:var(--transit);}
+.badge.mother{background:rgba(20,184,166,.15); color:var(--mother);}
+.badge.daughter{background:rgba(139,92,246,.15); color:var(--daughter);}
+.flow{font-weight:600;}
+
+.statrow{display:grid; grid-template-columns:repeat(4,1fr); gap:13px; margin-bottom:16px;}
+.stat{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:14px 16px; box-shadow:var(--shadow);}
+.stat .label{font-size:10.5px; color:var(--muted); font-family:var(--font-mono); text-transform:uppercase; letter-spacing:.6px;}
+.stat .value{font-family:var(--font-mono); font-size:21px; font-weight:600; margin-top:6px;}
+
+.zonebar-row{display:flex; align-items:center; gap:10px; margin-bottom:10px;}
+.zonebar-row .zname{width:120px; font-size:11.5px; color:var(--text-dim); flex-shrink:0;}
+.zonebar-track{flex:1; height:8px; background:var(--panel-3); border-radius:6px; overflow:hidden;}
+.zonebar-fill{height:100%; border-radius:6px;}
+.zonebar-val{width:60px; text-align:right; font-family:var(--font-mono); font-size:11px; color:var(--muted);}
+
+/* Allocation engine panel */
+.engine-panel{background:linear-gradient(145deg, rgba(20,184,166,.08), var(--panel)); border:1px solid var(--line); border-radius:var(--radius); padding:18px; box-shadow:var(--shadow); margin-bottom:18px;}
+.engine-head{display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin-bottom:14px;}
+.engine-title{display:flex; align-items:center; gap:10px;}
+.engine-title .eicon{width:38px; height:38px; border-radius:10px; background:linear-gradient(135deg,#14b8a6,#8b5cf6); display:flex; align-items:center; justify-content:center; color:#04201c;}
+.engine-title .eicon svg{width:19px; height:19px;}
+.engine-title h3{font-size:14.5px; font-weight:600; margin-bottom:2px;}
+.engine-title p{font-size:11px; color:var(--muted); font-family:var(--font-mono);}
+.engine-stats{display:grid; grid-template-columns:repeat(4,1fr); gap:10px;}
+.engine-stat{background:var(--panel-3); border:1px solid var(--line); border-radius:8px; padding:10px 12px;}
+.engine-stat .l{font-size:9.5px; color:var(--muted); font-family:var(--font-mono); text-transform:uppercase;}
+.engine-stat .v{font-family:var(--font-mono); font-size:17px; font-weight:600; margin-top:4px;}
+.engine-status-pill{display:inline-flex; align-items:center; gap:6px; font-family:var(--font-mono); font-size:11px; padding:5px 12px; border-radius:20px; background:rgba(43,182,115,.13); color:var(--ok);}
+.engine-status-pill.paused{background:rgba(107,118,120,.18); color:var(--muted);}
+.engine-status-pill i{width:6px; height:6px; border-radius:50%; background:currentColor;}
+
+/* Trip flow card - signature element */
+.trip-cards{display:flex; flex-direction:column; gap:12px;}
+.trip-card{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:16px; box-shadow:var(--shadow); cursor:pointer; transition:border-color .15s;}
+.trip-card:hover{border-color:var(--transit);}
+.trip-card-head{display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; flex-wrap:wrap; gap:8px;}
+.trip-id-wrap{display:flex; align-items:center; gap:10px;}
+.trip-id{font-family:var(--font-mono); font-size:13px; font-weight:600;}
+.trip-type-tag{font-family:var(--font-mono); font-size:10px; padding:2px 8px; border-radius:5px; text-transform:uppercase;}
+.trip-type-tag.delivery{background:rgba(20,184,166,.13); color:var(--mother);}
+.trip-type-tag.pickup{background:rgba(139,92,246,.13); color:var(--daughter);}
+.trip-route{display:flex; align-items:center; gap:10px; margin-bottom:12px;}
+.trip-node{display:flex; flex-direction:column; align-items:center; gap:5px; flex-shrink:0; width:88px;}
+.trip-node .tn-dot{width:30px; height:30px; border-radius:9px; display:flex; align-items:center; justify-content:center; font-family:var(--font-mono); font-size:9px; font-weight:700;}
+.trip-node.mother .tn-dot{background:rgba(20,184,166,.15); color:var(--mother); border:1.5px solid var(--mother);}
+.trip-node.daughter .tn-dot{background:rgba(139,92,246,.15); color:var(--daughter); border:1.5px solid var(--daughter);}
+.trip-node .tn-label{font-size:10px; text-align:center; color:var(--text-dim); line-height:1.3;}
+.trip-path{flex:1; position:relative; height:30px; display:flex; align-items:center;}
+.trip-path-line{position:absolute; left:0; right:0; top:50%; height:2px; background:repeating-linear-gradient(90deg, var(--line) 0 6px, transparent 6px 11px); transform:translateY(-50%);}
+.trip-path-fill{position:absolute; left:0; top:50%; height:2px; background:var(--transit); transform:translateY(-50%); transition:width 1s linear;}
+.trip-truck{position:absolute; top:50%; transform:translate(-50%,-50%); transition:left 1s linear; width:22px; height:22px; border-radius:50%; background:var(--transit); display:flex; align-items:center; justify-content:center; box-shadow:0 0 10px rgba(245,158,11,.5);}
+.trip-truck svg{width:12px; height:12px; color:#2b1500;}
+.trip-meta{display:flex; gap:16px; flex-wrap:wrap; font-family:var(--font-mono); font-size:11px; color:var(--muted); margin-bottom:10px;}
+.trip-meta .opt-badge{color:var(--ok); background:rgba(43,182,115,.12); padding:2px 8px; border-radius:5px;}
+.trip-progress-track{height:6px; background:var(--panel-3); border-radius:5px; overflow:hidden;}
+.trip-progress-fill2{height:100%; background:linear-gradient(90deg,var(--mother),var(--transit)); border-radius:5px; transition:width 1s linear;}
+.trip-filter{display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap;}
+
+/* Dryout gauge (mini, for DS cards) */
+.dryout-bar{height:8px; background:var(--panel-3); border-radius:5px; overflow:hidden; margin-top:8px;}
+.dryout-fill{height:100%; border-radius:5px; transition:width .6s ease, background .6s ease;}
+
+/* Bay grid (mother station) */
+.bay-grid{display:grid; grid-template-columns:repeat(auto-fill, minmax(90px,1fr)); gap:8px;}
+.bay-cell{background:var(--panel-3); border:1px solid var(--line); border-radius:8px; padding:10px 8px; text-align:center;}
+.bay-cell .bc-status{font-family:var(--font-mono); font-size:9px; text-transform:uppercase; color:var(--muted);}
+.bay-cell .bc-fill{height:5px; background:var(--panel); border-radius:3px; overflow:hidden; margin:6px 0;}
+.bay-cell .bc-fill-inner{height:100%; border-radius:3px;}
+.bay-cell .bc-pct{font-family:var(--font-mono); font-size:11px; font-weight:600;}
+.bay-cell.empty{opacity:.45;}
+
+/* Map */
+#logMap{width:100%; height:560px; border-radius:var(--radius); border:1px solid var(--line); background:var(--panel-2);}
+.leaflet-popup-content-wrapper{background:var(--panel); color:var(--text); border-radius:8px;}
+.leaflet-popup-tip{background:var(--panel);}
+.popup-title{font-weight:600; font-size:13px; margin-bottom:4px;}
+.popup-row{display:flex; justify-content:space-between; font-size:11px; font-family:var(--font-mono); color:var(--muted); margin-top:2px; gap:14px;}
+.map-legend{display:flex; gap:16px; margin-top:12px; font-size:10.5px; color:var(--muted); font-family:var(--font-mono); flex-wrap:wrap;}
+.map-legend i{width:8px; height:8px; border-radius:50%; display:inline-block; margin-right:6px;}
+.meter-hover-tip{background:var(--panel) !important; color:var(--text) !important; border:1px solid var(--line) !important;
+  border-radius:8px !important; padding:8px 11px !important; font-family:var(--font-display); box-shadow:var(--shadow); opacity:1 !important;}
+.meter-hover-tip::before{display:none !important;}
+.meter-hover-tip .ht-title{font-weight:600; font-size:12.5px; margin-bottom:3px;}
+.meter-hover-tip .ht-row{display:flex; justify-content:space-between; gap:14px; font-family:var(--font-mono); font-size:10.5px; color:var(--muted); margin-top:2px;}
+
+/* Lists / grids */
+.toolbar{display:flex; align-items:center; gap:10px; margin-bottom:16px; flex-wrap:wrap;}
+.toolbar .seg{display:flex; background:var(--panel-3); border:1px solid var(--line); border-radius:8px; padding:3px;}
+.toolbar .seg button{border:none; background:none; padding:7px 13px; border-radius:6px; cursor:pointer; color:var(--muted); font-size:12px; font-family:var(--font-display);}
+.toolbar .seg button.active{background:var(--panel); color:var(--text);}
+.toolbar select, .toolbar input{padding:8px 11px; border-radius:8px; background:var(--panel-3); border:1px solid var(--line); color:var(--text); font-size:12px; font-family:var(--font-display); outline:none;}
+.city-section{margin-bottom:22px;}
+.city-section-head{display:flex; align-items:center; gap:10px; margin-bottom:10px;}
+.city-section-head h4{font-size:13.5px; font-weight:600;}
+.city-section-head .count{font-family:var(--font-mono); font-size:10.5px; color:var(--muted); background:var(--panel-3); padding:2px 8px; border-radius:6px; border:1px solid var(--line);}
+.meter-cards{display:grid; grid-template-columns:repeat(auto-fill, minmax(230px,1fr)); gap:10px;}
+.meter-card{background:var(--panel); border:1px solid var(--line); border-radius:9px; padding:13px; cursor:pointer; transition:border-color .15s;}
+.meter-card:hover{border-color:var(--daughter);}
+.meter-card .mc-top{display:flex; justify-content:space-between; align-items:flex-start;}
+.meter-card .mc-id{font-family:var(--font-mono); font-size:12.5px; font-weight:600;}
+.meter-card .mc-flow{font-family:var(--font-mono); font-size:24px; font-weight:600; margin-top:8px;}
+.meter-card .mc-flow span{font-size:10.5px; color:var(--muted); font-weight:400;}
+.meter-card .mc-meta{font-size:10.5px; color:var(--muted); margin-top:6px; font-family:var(--font-mono);}
+
+/* Drawer */
+.drawer-overlay{position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:9000; display:none;}
+.drawer-overlay.open{display:block;}
+.drawer{position:fixed; top:0; right:0; height:100%; width:440px; background:var(--panel); border-left:1px solid var(--line);
+  box-shadow:-12px 0 30px rgba(0,0,0,.3); z-index:9001; transform:translateX(100%); transition:transform .25s ease; padding:22px; overflow-y:auto;}
+.drawer.open{transform:translateX(0);}
+.drawer-head{display:flex; align-items:flex-start; justify-content:space-between; margin-bottom:16px;}
+.drawer-head .did{font-size:18px; font-weight:600;}
+.drawer-head .dsub{font-size:11.5px; color:var(--muted); margin-top:3px;}
+.drawer-close{cursor:pointer; color:var(--muted); font-size:14px; padding:5px 8px; border-radius:6px;}
+.drawer-close:hover{background:var(--panel-3); color:var(--text);}
+.d-stats{display:grid; grid-template-columns:1fr 1fr; gap:9px; margin:16px 0;}
+.d-stats .ds{background:var(--panel-3); border:1px solid var(--line); border-radius:8px; padding:10px 11px;}
+.d-stats .ds .l{font-size:9.5px; color:var(--muted); font-family:var(--font-mono); text-transform:uppercase;}
+.d-stats .ds .v{font-family:var(--font-mono); font-size:15px; font-weight:600; margin-top:3px;}
+.d-section-title{font-size:10.5px; color:var(--muted); text-transform:uppercase; letter-spacing:.5px; font-family:var(--font-mono); margin:16px 0 8px;}
+
+/* Alarms */
+.sev-filter{display:flex; gap:8px; margin-bottom:16px;}
+.sev-chip{font-family:var(--font-mono); font-size:11.5px; padding:7px 13px; border-radius:7px; background:var(--panel); border:1px solid var(--line); color:var(--muted); cursor:pointer;}
+.sev-chip.active{color:var(--text); background:var(--panel-2); box-shadow:var(--shadow);}
+.ack-btn{font-size:10.5px; padding:4px 9px; border-radius:6px; border:1px solid var(--line); background:var(--panel-3); color:var(--text); cursor:pointer;}
+.ack-btn:hover{background:var(--panel-2);}
+.ack-btn.done{opacity:.4; pointer-events:none;}
+
+/* Reports */
+.report-cards{display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:14px;}
+.report-card{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:18px; box-shadow:var(--shadow);}
+.report-card .ricon{width:38px; height:38px; border-radius:9px; background:rgba(20,184,166,.13); color:var(--mother); display:flex; align-items:center; justify-content:center; margin-bottom:12px;}
+.report-card .ricon svg{width:19px; height:19px;}
+.report-card h4{font-size:14px; font-weight:600; margin-bottom:5px;}
+.report-card p{font-size:11.5px; color:var(--muted); margin-bottom:14px; line-height:1.5;}
+
+.settings-card{display:flex; align-items:center; justify-content:space-between; padding:14px 4px; border-bottom:1px solid var(--line);}
+.settings-card:last-child{border-bottom:none;}
+.settings-card .t{font-size:13px; font-weight:500;}
+.settings-card .d{font-size:11.5px; color:var(--muted); margin-top:2px;}
+.switch{width:38px; height:21px; border-radius:999px; background:var(--panel-3); border:1px solid var(--line); position:relative; cursor:pointer;}
+.switch::after{content:''; position:absolute; width:15px; height:15px; border-radius:50%; background:var(--muted); top:2px; left:2px; transition:all .15s;}
+.switch.on{background:rgba(43,182,115,.25); border-color:var(--ok);}
+.switch.on::after{left:19px; background:var(--ok);}
+
+/* Notification Panel */
+.notif-panel{position:fixed; top:58px; right:14px; width:360px; max-height:520px; background:var(--panel); border:1px solid var(--line);
+  border-radius:12px; box-shadow:0 16px 48px rgba(0,0,0,.4); z-index:9999; display:none; flex-direction:column; overflow:hidden; animation:notif-in .18s ease;}
+@keyframes notif-in{from{opacity:0;transform:translateY(-8px);}to{opacity:1;transform:translateY(0);}}
+.notif-panel.open{display:flex;}
+.notif-head{display:flex; align-items:center; justify-content:space-between; padding:14px 16px 12px; border-bottom:1px solid var(--line); flex-shrink:0;}
+.notif-head h4{font-size:13.5px; font-weight:600;}
+.notif-head-right{display:flex; align-items:center; gap:10px;}
+.notif-clear{font-size:11px; color:var(--muted); cursor:pointer; font-family:var(--font-mono); padding:3px 8px; border-radius:5px;}
+.notif-clear:hover{background:var(--panel-3); color:var(--text);}
+.notif-close{color:var(--muted); cursor:pointer; font-size:14px; padding:2px 6px; border-radius:5px;}
+.notif-close:hover{background:var(--panel-3); color:var(--text);}
+.notif-badge{font-size:10px; font-family:var(--font-mono); background:var(--alert); color:#fff; padding:1px 6px; border-radius:10px;}
+.notif-tabs{display:flex; gap:0; padding:8px 12px 0; flex-shrink:0;}
+.notif-tab{font-size:11.5px; font-family:var(--font-mono); padding:6px 13px; border-radius:6px 6px 0 0; cursor:pointer; color:var(--muted); border-bottom:2px solid transparent;}
+.notif-tab.active{color:var(--text); border-bottom-color:var(--mother);}
+.notif-list{overflow-y:auto; flex:1; padding:4px 0;}
+.notif-item{display:flex; align-items:flex-start; gap:10px; padding:11px 16px; border-bottom:1px solid var(--line); cursor:pointer; transition:background .1s;}
+.notif-item:hover{background:var(--panel-3);}
+.notif-item:last-child{border-bottom:none;}
+.notif-dot{width:8px; height:8px; border-radius:50%; flex-shrink:0; margin-top:4px;}
+.notif-body{flex:1; min-width:0;}
+.notif-body b{font-size:12.5px; display:block;}
+.notif-body .nm{font-size:11px; color:var(--muted); font-family:var(--font-mono); margin-top:2px;}
+.notif-body .nt{font-size:10.5px; color:var(--muted); font-family:var(--font-mono); margin-top:3px;}
+.notif-empty{padding:32px 16px; text-align:center; color:var(--muted); font-size:12px;}
+.notif-overlay{position:fixed; inset:0; z-index:9998; display:none;}
+.notif-overlay.open{display:block;}
+
+@media (max-width:1100px){
+  .kpis{grid-template-columns:repeat(2,1fr);}
+  .grid2,.grid3,.statrow{grid-template-columns:1fr;}
+  .engine-stats{grid-template-columns:repeat(2,1fr);}
+  .hamburger{display:flex;}
+  .sidebar{transform:translateX(-100%); transition:transform .25s ease; box-shadow:none;}
+  .sidebar.mobile-open{transform:translateX(0); box-shadow:18px 0 40px rgba(0,0,0,.35);}
+  .sidebar.collapsed{width:var(--sidebar-w); padding:18px 14px;}
+  .sidebar.collapsed .brand-text{display:block;}
+  .sidebar.collapsed .navitem span:not(.badge-count):not(.badge-tr){display:inline;}
+  .sidebar.collapsed .navitem{justify-content:flex-start;}
+  .sidebar.collapsed .glabel{display:block;}
+  .collapse-btn{display:none;}
+  .main{margin-left:0 !important;}
+  .searchbox{display:none;}
+  .drawer{width:88%;}
+  #logMap{height:440px;}
+  .trip-node{width:70px;}
+}
+@media (max-width:760px){
+  .content{padding:16px 14px 32px;}
+  .topbar{padding:11px 14px;}
+  .page-head h2{font-size:18px;}
+  .kpis{grid-template-columns:repeat(2,1fr); gap:9px;}
+  .kpi{padding:12px 13px;}
+  .kpi .value{font-size:19px;}
+  .theme-toggle .tt-label{display:none;}
+  .theme-toggle button{padding:7px 9px;}
+  .panel{padding:13px;}
+  .statrow{grid-template-columns:repeat(2,1fr);}
+  table{display:block; overflow-x:auto; white-space:nowrap; -webkit-overflow-scrolling:touch;}
+  thead, tbody, tr{display:table; width:100%; table-layout:auto;}
+  #logMap{height:360px;}
+  .toolbar{gap:8px;}
+  .toolbar select, .toolbar input{flex:1; min-width:120px;}
+  .meter-cards{grid-template-columns:repeat(auto-fill, minmax(150px,1fr));}
+  .report-cards{grid-template-columns:1fr;}
+  .drawer{width:100%; padding:18px;}
+  .crumb b{display:none;}
+  .trip-route{flex-wrap:wrap;}
+  .trip-node{width:60px;}
+}
+@media (max-width:480px){
+  .kpis{grid-template-columns:1fr 1fr;}
+  .kpi .value{font-size:17px;}
+  .page-head{flex-direction:column; align-items:flex-start;}
+  .iconbtn{width:32px; height:32px;}
+  .d-stats{grid-template-columns:1fr 1fr;}
+}
+</style>
+</head>
+<body>
+
+<!-- Notification Panel -->
+<div class="notif-overlay" id="notifOverlay"></div>
+<div class="notif-panel" id="notifPanel">
+  <div class="notif-head">
+    <div style="display:flex;align-items:center;gap:8px;">
+      <h4>Notifications</h4>
+      <span class="notif-badge" id="notifBadge">0</span>
+    </div>
+    <div class="notif-head-right">
+      <span class="notif-clear" id="notifClear">Mark all read</span>
+      <span class="notif-close" id="notifClose">✕</span>
+    </div>
+  </div>
+  <div class="notif-tabs" id="notifTabs">
+    <div class="notif-tab active" data-filter="all">All</div>
+    <div class="notif-tab" data-filter="alert">Critical</div>
+    <div class="notif-tab" data-filter="warn">Warnings</div>
+    <div class="notif-tab" data-filter="ok">Resolved</div>
+  </div>
+  <div class="notif-list" id="notifList"></div>
+</div>
+
+<div class="sidebar" id="sidebar">
+  <div class="collapse-btn" id="collapseBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M15 18l-6-6 6-6"/></svg></div>
+  <div class="brand">
+    <div class="mark">AC</div>
+    <div class="brand-text"><h1>Altrex Cascade</h1><p>CNG Logistics Console</p></div>
+  </div>
+
+  <div class="navgroup">
+    <div class="glabel">Monitor</div>
+    <div class="navitem active" data-view="overview" data-label="Overview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg><span>Overview</span></div>
+    <div class="navitem" data-view="map" data-label="Live Map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 4 3 6.5v14L9 18l6 2.5 6-2.5v-14L15 6.5 9 4Z"/><path d="M9 4v14M15 6.5v14"/></svg><span>Live Map</span></div>
+  </div>
+
+  <div class="navgroup">
+    <div class="glabel">Network</div>
+    <div class="navitem" data-view="mothers" data-label="Mother Stations"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="8" width="16" height="12" rx="1.5"/><path d="M8 8V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v3"/><path d="M9 13h6M9 16h6"/></svg><span>Mother Stations</span></div>
+    <div class="navitem" data-view="daughters" data-label="Daughter Stations"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 21V9l9-6 9 6v12"/><path d="M9 21v-6h6v6"/></svg><span>Daughter Stations</span><span class="badge-count" id="navDryoutCount">0</span></div>
+    <div class="navitem" data-view="fleet" data-label="Cascade Fleet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 4v17"/></svg><span>Cascade Fleet</span></div>
+  </div>
+
+  <div class="navgroup">
+    <div class="glabel">Operations</div>
+    <div class="navitem" data-view="trips" data-label="Trips & Routing"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="1" y="7" width="15" height="10" rx="1.5"/><path d="M16 10h3l3 3v4h-6"/><circle cx="6" cy="19" r="1.8"/><circle cx="17.5" cy="19" r="1.8"/></svg><span>Trips &amp; Routing</span><span class="badge-tr" id="navTripCount">0</span></div>
+    <div class="navitem" data-view="alarms" data-label="Alarms"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10.3 3.9 2.6 17.5a1.5 1.5 0 0 0 1.3 2.2h16.2a1.5 1.5 0 0 0 1.3-2.2L13.7 3.9a1.5 1.5 0 0 0-2.6 0Z"/><path d="M12 9.5v4M12 16.5h.01"/></svg><span>Alarms</span><span class="badge-count" id="navAlarmCount">0</span></div>
+    <div class="navitem" data-view="reports" data-label="Reports"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 3h8l5 5v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>Reports</span></div>
+  </div>
+
+  <div class="navgroup">
+    <div class="glabel">System</div>
+    <div class="navitem" data-view="settings" data-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 13a7.97 7.97 0 0 0 0-2l2.1-1.6-2-3.4-2.5 1a8 8 0 0 0-1.7-1L15 3h-4l-.3 2.6a8 8 0 0 0-1.7 1l-2.5-1-2 3.4L6.6 11a8 8 0 0 0 0 2l-2.1 1.6 2 3.4 2.5-1c.5.4 1.1.8 1.7 1L11 21h4l.3-2.6c.6-.2 1.2-.6 1.7-1l2.5 1 2-3.4Z"/></svg><span>Settings</span></div>
+  </div>
+
+  <div class="sidebar-foot">
+    <div class="user-row"><div class="avatar">G</div><div><div class="uname">Guest User</div><div class="urole">Demo session</div></div></div>
+  </div>
+</div>
+
+<div class="main">
+  <div class="topbar">
+    <div style="display:flex; align-items:center; gap:12px; min-width:0;">
+      <div class="iconbtn hamburger" id="hamburgerBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg></div>
+      <div class="crumb">Altrex Cascade / <b id="crumbView">Overview</b></div>
+    </div>
+    <div class="topbar-right">
+      <div class="searchbox">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+        <input type="text" id="globalSearch" placeholder="Search station, cascade, trip...">
+      </div>
+      <div class="theme-toggle" id="themeToggle">
+        <button class="active" data-theme="dark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg><span class="tt-label">Dark</span></button>
+        <button data-theme="light"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4.5"/><path d="M12 2.5v2M12 19.5v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M2.5 12h2M19.5 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4"/></svg><span class="tt-label">Light</span></button>
+      </div>
+      <div class="iconbtn" id="bellBtn" style="position:relative"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg><span class="ping" id="bellPing"></span></div>
+    </div>
+  </div>
+
+  <div class="content">
+
+    <!-- OVERVIEW -->
+    <div class="view active" id="view-overview">
+      <div class="page-head">
+        <div><h2><span class="live-dot"></span>Cascade Network Overview</h2><p>Mother ⇄ Daughter station cascade circulation — real-time logistics (simulated demo feed)</p></div>
+        <div class="live-tag" id="clock1">--:--:--</div>
+      </div>
+      <div class="kpis" id="kpiRow"></div>
+
+      <div class="engine-panel">
+        <div class="engine-head">
+          <div class="engine-title">
+            <div class="eicon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2v4M12 18v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M2 12h4M18 12h4M4.9 19.1l2.8-2.8M16.3 7.7l2.8-2.8"/><circle cx="12" cy="12" r="4"/></svg></div>
+            <div><h3>Auto-Allocation &amp; Route Optimization Engine</h3><p id="engineLastRun">Last run: just now</p></div>
+          </div>
+          <div style="display:flex; align-items:center; gap:10px;">
+            <span class="engine-status-pill" id="engineStatusPill"><i></i>Active</span>
+            <button class="btn primary" id="runAllocationBtn">Run Allocation Now</button>
+          </div>
+        </div>
+        <div class="engine-stats">
+          <div class="engine-stat"><div class="l">Pending Requests</div><div class="v" id="engPending">0</div></div>
+          <div class="engine-stat"><div class="l">Trips Auto-Created</div><div class="v" id="engCreated">0</div></div>
+          <div class="engine-stat"><div class="l">Avg Route Optimization</div><div class="v" id="engSavings">0%</div></div>
+          <div class="engine-stat"><div class="l">Distance Saved Today</div><div class="v" id="engDistSaved">0 km</div></div>
+        </div>
+      </div>
+
+      <div class="grid2" style="margin-bottom:14px;">
+        <div class="panel"><h3>Cascade Status Distribution <span class="tag">fleet</span></h3><canvas id="chartStatus" style="max-height:210px;"></canvas></div>
+        <div class="panel"><h3>Deliveries Completed <span class="tag">by hour</span></h3><canvas id="chartDeliveries" style="max-height:210px;"></canvas></div>
+      </div>
+
+      <div class="grid2" style="margin-bottom:14px;">
+        <div class="panel">
+          <h3>Highest Dryout Risk <span class="tag" style="color:var(--alert)">lowest pressure</span></h3>
+          <table><thead><tr><th>#</th><th>Daughter Station</th><th>City</th><th>Pressure</th><th>Status</th></tr></thead><tbody id="dryoutTable"></tbody></table>
+        </div>
+        <div class="panel">
+          <h3>Mother Station Bay Utilization</h3>
+          <div id="motherBarsOverview"></div>
+        </div>
+      </div>
+
+      <div class="grid2">
+        <div class="panel"><h3>Active Trips <span class="tag" id="activeTripCountTag">0</span></h3><div id="miniTripFeed" class="trip-cards"></div></div>
+        <div class="panel"><h3>Live event feed <span class="tag">streaming</span></h3><div class="feed" id="feedOverview"></div></div>
+      </div>
+    </div>
+
+    <!-- LIVE MAP -->
+    <div class="view" id="view-map">
+      <div class="page-head">
+        <div><h2><span class="live-dot"></span>Live Network Map</h2><p>Mother stations, daughter stations, and live cascade trips in transit — India</p></div>
+        <div class="live-tag" id="clock2">--:--:--</div>
+      </div>
+      <div class="panel">
+        <h3>Network map <span class="tag" id="mapStatsTag">0 stations</span></h3>
+        <div id="logMap"></div>
+        <div class="map-legend">
+          <span><i style="background:var(--mother)"></i>Mother station</span>
+          <span><i style="background:var(--ok)"></i>Daughter — healthy</span>
+          <span><i style="background:var(--warn)"></i>Daughter — low</span>
+          <span><i style="background:var(--alert)"></i>Daughter — critical / dry</span>
+          <span><i style="background:var(--transit)"></i>Cascade in transit</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- MOTHER STATIONS -->
+    <div class="view" id="view-mothers">
+      <div class="page-head">
+        <div><h2>Mother Stations</h2><p>Compression &amp; filling bay status — cascade inventory per station</p></div>
+        <div class="live-tag" id="clock3">--:--:--</div>
+      </div>
+      <div id="motherCardsWrap"></div>
+    </div>
+
+    <!-- DAUGHTER STATIONS -->
+    <div class="view" id="view-daughters">
+      <div class="page-head">
+        <div><h2>Daughter Stations</h2><p>Retail dispensing stations — cascade pressure &amp; dryout status</p></div>
+        <div class="live-tag" id="dsCountTag">0 stations</div>
+      </div>
+      <div class="toolbar">
+        <div class="seg" id="dsViewModeSeg">
+          <button class="active" data-mode="grid">Grid</button>
+          <button data-mode="list">List</button>
+        </div>
+        <select id="dsCityFilter"><option value="all">All cities</option></select>
+        <select id="dsStatusFilter">
+          <option value="all">All statuses</option>
+          <option value="ok">Healthy</option>
+          <option value="warn">Low</option>
+          <option value="alert">Critical</option>
+          <option value="dry">Dry</option>
+        </select>
+        <input type="text" id="dsSearch" placeholder="Search station…">
+      </div>
+      <div id="dsListWrap"></div>
+    </div>
+
+    <!-- CASCADE FLEET -->
+    <div class="view" id="view-fleet">
+      <div class="page-head">
+        <div><h2>Cascade Fleet</h2><p>All cascade cylinder units — location, pressure, and current status</p></div>
+        <div class="live-tag" id="fleetCountTag">0 cascades</div>
+      </div>
+      <div class="toolbar">
+        <select id="fleetStatusFilter">
+          <option value="all">All statuses</option>
+          <option value="at_mother_filling">Filling at Mother</option>
+          <option value="at_mother_full">Full at Mother</option>
+          <option value="in_transit_to_daughter">In Transit → Daughter</option>
+          <option value="at_daughter_active">Active at Daughter</option>
+          <option value="in_transit_to_mother">In Transit → Mother</option>
+        </select>
+        <input type="text" id="fleetSearch" placeholder="Search cascade ID…">
+      </div>
+      <div class="panel">
+        <h3>Fleet registry <span class="tag" id="fleetTableTag">0 units</span></h3>
+        <table><thead><tr><th>Cascade ID</th><th>Capacity</th><th>Pressure</th><th>Status</th><th>Location</th></tr></thead><tbody id="fleetTable"></tbody></table>
+      </div>
+    </div>
+
+    <!-- TRIPS & ROUTING -->
+    <div class="view" id="view-trips">
+      <div class="page-head">
+        <div><h2><span class="live-dot"></span>Trips &amp; Routing</h2><p>Live cascade movement — Mother ⇄ Daughter, with route optimization applied</p></div>
+        <div class="live-tag" id="clock4">--:--:--</div>
+      </div>
+      <div class="trip-filter" id="tripFilter">
+        <div class="sev-chip active" data-status="all">All Trips</div>
+        <div class="sev-chip" data-status="enroute">En Route</div>
+        <div class="sev-chip" data-status="delivered">Completed</div>
+        <div class="sev-chip" data-type="delivery">Deliveries</div>
+        <div class="sev-chip" data-type="pickup">Pickups</div>
+      </div>
+      <div class="trip-cards" id="tripCardsFull"></div>
+    </div>
+
+    <!-- ALARMS -->
+    <div class="view" id="view-alarms">
+      <div class="page-head">
+        <div><h2><span class="live-dot"></span>Alarms</h2><p>Dryout warnings, trip delays, and allocation failures across the network</p></div>
+        <button class="btn" id="exportAlarmsBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 21h14"/></svg>Export CSV</button>
+      </div>
+      <div class="kpis" style="grid-template-columns:repeat(4,1fr);" id="alarmKpis"></div>
+      <div class="sev-filter" id="sevFilter">
+        <div class="sev-chip active" data-sev="all">All</div>
+        <div class="sev-chip" data-sev="alert">Critical</div>
+        <div class="sev-chip" data-sev="warn">Warning</div>
+        <div class="sev-chip" data-sev="ok">Resolved</div>
+      </div>
+      <div class="panel">
+        <h3>Alarm log <span class="tag" id="alarmCountTag">0 events</span></h3>
+        <table><thead><tr><th>Time</th><th>Severity</th><th>Station</th><th>City</th><th>Description</th><th></th></tr></thead><tbody id="alarmTable"></tbody></table>
+      </div>
+    </div>
+
+    <!-- REPORTS -->
+    <div class="view" id="view-reports">
+      <div class="page-head"><div><h2>Reports</h2><p>Generate demo PDF reports from the current live network snapshot</p></div></div>
+      <div class="report-cards">
+        <div class="report-card">
+          <div class="ricon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="1" y="7" width="15" height="10" rx="1.5"/><path d="M16 10h3l3 3v4h-6"/></svg></div>
+          <h4>Daily Cascade Movement Report</h4>
+          <p>All trips completed today — distance travelled, route optimization savings, and truck utilization.</p>
+          <button class="btn primary" onclick="generateReport('movement')">Download PDF</button>
+        </div>
+        <div class="report-card">
+          <div class="ricon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10.3 3.9 2.6 17.5a1.5 1.5 0 0 0 1.3 2.2h16.2a1.5 1.5 0 0 0 1.3-2.2L13.7 3.9a1.5 1.5 0 0 0-2.6 0Z"/><path d="M12 9.5v4M12 16.5h.01"/></svg></div>
+          <h4>Dryout Risk Report</h4>
+          <p>Daughter stations ranked by pressure risk with recommended replacement priority.</p>
+          <button class="btn primary" onclick="generateReport('dryout')">Download PDF</button>
+        </div>
+        <div class="report-card">
+          <div class="ricon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="8" width="16" height="12" rx="1.5"/><path d="M8 8V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v3"/></svg></div>
+          <h4>Mother Station Utilization</h4>
+          <p>Bay-by-bay fill status and throughput for every mother station.</p>
+          <button class="btn primary" onclick="generateReport('mother')">Download PDF</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- SETTINGS -->
+    <div class="view" id="view-settings">
+      <div class="page-head"><div><h2>Settings</h2><p>Console preferences — demo placeholders, not persisted</p></div></div>
+      <div class="panel" style="max-width:640px;">
+        <h3>Appearance</h3>
+        <div class="settings-card"><div><div class="t">Dark mode</div><div class="d">Use the theme toggle in the top bar</div></div><div class="switch on" id="settingsThemeSwitch"></div></div>
+        <h3 style="margin-top:18px;">Allocation Engine</h3>
+        <div class="settings-card"><div><div class="t">Automatic cascade allocation</div><div class="d">Auto-create delivery trips when a station crosses the critical threshold</div></div><div class="switch on" id="autoAllocSwitch"></div></div>
+        <div class="settings-card"><div><div class="t">Route optimization</div><div class="d">Prefer nearest available mother station and backhaul pickups</div></div><div class="switch on"></div></div>
+        <div class="settings-card"><div><div class="t">Critical threshold</div><div class="d">Pressure level that triggers an allocation request</div></div><span style="font-family:var(--font-mono); font-size:11.5px; color:var(--muted);">25%</span></div>
+        <h3 style="margin-top:18px;">Alerting</h3>
+        <div class="settings-card"><div><div class="t">Critical alarm push notifications</div><div class="d">Notify dispatch on dryout / allocation failure</div></div><div class="switch on"></div></div>
+        <h3 style="margin-top:18px;">Data</h3>
+        <div class="settings-card"><div><div class="t">Polling interval</div><div class="d">Simulated tick rate</div></div><span style="font-family:var(--font-mono); font-size:11.5px; color:var(--muted);">4s</span></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- Detail Drawer -->
+<div class="drawer-overlay" id="drawerOverlay"></div>
+<div class="drawer" id="meterDrawer">
+  <div class="drawer-head">
+    <div><div class="did" id="dDrawerId">—</div><div class="dsub" id="dDrawerSub">—</div></div>
+    <div class="drawer-close" id="drawerCloseBtn">✕</div>
+  </div>
+  <div id="drawerBody"></div>
+</div>
+
+<script>
+/* =================================================================
+   ALTREX CASCADE — CNG LOGISTICS DEMO CONSOLE
+   Mother/Daughter station cascade circulation, auto-allocation,
+   route optimization, and cascade trips. All data simulated
+   client-side. No backend, no persistence.
+   ================================================================= */
+
+const CITIES = [
+  {name:"Delhi", lat:28.7041, lng:77.1025}, {name:"Mumbai", lat:19.0760, lng:72.8777},
+  {name:"Pune", lat:18.5204, lng:73.8567}, {name:"Ahmedabad", lat:23.0225, lng:72.5714},
+  {name:"Hyderabad", lat:17.3850, lng:78.4867}, {name:"Kolkata", lat:22.5726, lng:88.3639},
+  {name:"Bengaluru", lat:12.9716, lng:77.5946}, {name:"Chennai", lat:13.0827, lng:80.2707},
+];
+function rand(min,max){return Math.random()*(max-min)+min;}
+function randChoice(arr){return arr[Math.floor(Math.random()*arr.length)];}
+function cssVar(v){return getComputedStyle(document.documentElement).getPropertyValue(v).trim();}
+function minutesAgo(date){
+  const mins = Math.max(0, Math.round((Date.now()-date.getTime())/60000));
+  if(mins < 1) return 'just now';
+  if(mins < 60) return mins+'m ago';
+  return Math.round(mins/60)+'h ago';
+}
+function haversine(a,b){
+  const R=6371, dLat=(b.lat-a.lat)*Math.PI/180, dLng=(b.lng-a.lng)*Math.PI/180;
+  const s = Math.sin(dLat/2)**2 + Math.cos(a.lat*Math.PI/180)*Math.cos(b.lat*Math.PI/180)*Math.sin(dLng/2)**2;
+  return R*2*Math.atan2(Math.sqrt(s), Math.sqrt(1-s));
+}
+
+/* ---------- MOTHER STATIONS ---------- */
+const MOTHER_CITY_NAMES = ["Delhi","Pune","Hyderabad"];
+const BAYS_PER_MOTHER = 6;
+let motherStations = MOTHER_CITY_NAMES.map((cityName, i)=>{
+  const c = CITIES.find(x=>x.name===cityName);
+  return {
+    id: `MS-0${i+1}`, name: `${cityName} Mother Station`, city: cityName,
+    lat: c.lat + rand(-0.02,0.02), lng: c.lng + rand(-0.02,0.02),
+    bays: Array(BAYS_PER_MOTHER).fill(null),
+    compressionRate: rand(8,14), // cascades/hr equivalent fill rate
+  };
+});
+
+/* ---------- DAUGHTER STATIONS ---------- */
+const LOCALITIES = ["Sector 21","MG Road","Ring Road","Industrial Estate","Highway Junction","City Centre","Airport Road","Old Town","Station Road","GIDC Corridor"];
+let daughterStations = [];
+let dsIdc = 1;
+CITIES.forEach(city=>{
+  for(let i=0;i<3;i++){
+    const lat = city.lat + rand(-0.08,0.08), lng = city.lng + rand(-0.08,0.08);
+    const nearestMother = motherStations.slice().sort((a,b)=> haversine({lat,lng},a) - haversine({lat,lng},b))[0];
+    daughterStations.push({
+      id: `DS-${String(dsIdc++).padStart(3,'0')}`,
+      name: `${city.name} ${randChoice(LOCALITIES)}`,
+      city: city.name, lat, lng,
+      motherId: nearestMother.id,
+      pressure: rand(35,100),
+      demandFactor: rand(0.6,1.6),
+      activeCascadeId: null,
+      status: 'ok',
+      dailyVehicles: Math.round(rand(80,340)),
+    });
+  }
+});
+
+/* ---------- TRUCKS ---------- */
+const DRIVER_NAMES = ["R. Kulkarni","A. Menon","S. Reddy","P. Sharma","K. Iyer","N. Verma","V. Nair","D. Joshi"];
+let trucks = Array.from({length:8}, (_,i)=>({ id:`TRK-${String(i+1).padStart(2,'0')}`, driver:DRIVER_NAMES[i], busy:false, currentTripId:null }));
+
+/* ---------- CASCADE FLEET ---------- */
+let cascades = [];
+let casIdc = 1;
+function newCascadeId(){ return `CAS-${String(casIdc++).padStart(3,'0')}`; }
+
+// 1 active cascade per daughter station
+daughterStations.forEach(ds=>{
+  const c = { id:newCascadeId(), capacity: randChoice([2500,3000,3500]), pressure: ds.pressure, status:'at_daughter_active', location:ds.id, locType:'daughter' };
+  cascades.push(c);
+  ds.activeCascadeId = c.id;
+});
+// seed mother bays: mix of filling / full / empty
+motherStations.forEach(ms=>{
+  for(let i=0;i<BAYS_PER_MOTHER;i++){
+    const roll = Math.random();
+    if(roll < 0.5){
+      const pressure = roll < 0.25 ? 100 : rand(15,90);
+      const c = { id:newCascadeId(), capacity: randChoice([2500,3000,3500]), pressure, status: pressure>=100?'at_mother_full':'at_mother_filling', location:ms.id, locType:'mother' };
+      cascades.push(c);
+      ms.bays[i] = { cascadeId:c.id };
+    }
+    // else bay stays empty (null)
+  }
+});
+function cascadeById(id){ return cascades.find(c=>c.id===id); }
+function motherById(id){ return motherStations.find(m=>m.id===id); }
+function daughterById(id){ return daughterStations.find(d=>d.id===id); }
+
+/* ---------- TRIPS ---------- */
+let trips = [];
+let tripIdc = 1000;
+const CRITICAL_THRESHOLD = 25;
+const LOW_THRESHOLD = 55;
+let engineActive = true;
+let engineStats = { pending:0, created:0, avgSavings:0, distSaved:0, lastRun:new Date() };
+
+function availableTruck(){ return trucks.find(t=>!t.busy) || null; }
+
+function statusColor(s){
+  if(s==='alert') return cssVar('--alert');
+  if(s==='warn') return cssVar('--warn');
+  if(s==='dry') return cssVar('--alert');
+  return cssVar('--ok');
+}
+function dsStatusLabel(ds){
+  if(ds.pressure<=0) return 'DRY';
+  if(ds.pressure<CRITICAL_THRESHOLD) return 'CRITICAL';
+  if(ds.pressure<LOW_THRESHOLD) return 'LOW';
+  return 'HEALTHY';
+}
+function dsStatusKey(ds){
+  if(ds.pressure<=0) return 'dry';
+  if(ds.pressure<CRITICAL_THRESHOLD) return 'alert';
+  if(ds.pressure<LOW_THRESHOLD) return 'warn';
+  return 'ok';
+}
+function dsFillColor(ds){
+  const k = dsStatusKey(ds);
+  return k==='ok' ? cssVar('--ok') : k==='warn' ? cssVar('--warn') : cssVar('--alert');
+}
+
+function createTrip(originStation, destStation, cascade, type){
+  const truck = availableTruck();
+  if(!truck) return null;
+  const distKm = haversine(originStation, destStation);
+  const naiveKm = distKm * rand(1.15,1.38);
+  const savingsPct = ((naiveKm-distKm)/naiveKm*100);
+  const trip = {
+    id: `TRP-${tripIdc++}`, type, truckId: truck.id, driver: truck.driver,
+    origin: originStation, dest: destStation, cascadeId: cascade.id,
+    progress: 0, status:'enroute',
+    distanceKm: distKm, naiveDistanceKm: naiveKm, savingsPct,
+    etaMinutes: Math.max(6, Math.round(distKm/38*60)),
+    startedAt: new Date(),
+  };
+  truck.busy = true; truck.currentTripId = trip.id;
+  trips.unshift(trip);
+  cascade.status = type==='delivery' ? 'in_transit_to_daughter' : 'in_transit_to_mother';
+  cascade.locType = 'transit';
+  document.getElementById('navTripCount').textContent = trips.filter(t=>t.status==='enroute').length;
+  return trip;
+}
+
+function findNearestMotherWithFullCascade(ds){
+  const sorted = motherStations.slice().sort((a,b)=> haversine(ds,a)-haversine(ds,b));
+  for(const ms of sorted){
+    const bayIdx = ms.bays.findIndex(b=> b && cascadeById(b.cascadeId) && cascadeById(b.cascadeId).status==='at_mother_full');
+    if(bayIdx>=0) return { ms, bayIdx, cascade: cascadeById(ms.bays[bayIdx].cascadeId) };
+  }
+  return null;
+}
+
+function runAllocation(manual){
+  let created = 0;
+  const savingsList = [];
+  daughterStations.forEach(ds=>{
+    if(ds.pressure >= CRITICAL_THRESHOLD) return;
+    const hasInbound = trips.some(t=> t.status==='enroute' && t.type==='delivery' && t.dest.id===ds.id);
+    if(hasInbound) return;
+    const found = findNearestMotherWithFullCascade(ds);
+    if(!found){
+      pushEvent({name:ds.name, city:ds.city, id:ds.id}, 'alert', `No available full cascade near ${ds.name} — allocation pending, backlog at nearest mother station`);
+      return;
+    }
+    found.ms.bays[found.bayIdx] = null; // vacate bay
+    const trip = createTrip(found.ms, ds, found.cascade, 'delivery');
+    if(trip){
+      created++;
+      savingsList.push(trip.savingsPct);
+      pushEvent({name:ds.name, city:ds.city, id:ds.id}, 'ok', `Auto-allocated cascade ${found.cascade.id} from ${found.ms.name} → ${ds.name} (route optimized ${trip.savingsPct.toFixed(0)}%)`);
+    } else {
+      // no truck available — put cascade back
+      found.ms.bays[found.bayIdx] = { cascadeId: found.cascade.id };
+      pushEvent({name:ds.name, city:ds.city, id:ds.id}, 'warn', `Cascade ready for ${ds.name} but no truck available — queued`);
+    }
+  });
+  engineStats.created += created;
+  engineStats.lastRun = new Date();
+  if(savingsList.length){
+    const avgNew = savingsList.reduce((a,b)=>a+b,0)/savingsList.length;
+    engineStats.avgSavings = engineStats.avgSavings ? (engineStats.avgSavings+avgNew)/2 : avgNew;
+  }
+  engineStats.distSaved += trips.filter(t=>t.status==='enroute').slice(0,created).reduce((s,t)=>s+(t.naiveDistanceKm-t.distanceKm),0);
+  updateEnginePanel();
+  if(manual){ pushToastEvent(created); }
+  return created;
+}
+function pushToastEvent(created){
+  if(created>0){
+    pushEvent({name:'Allocation Engine', city:'Network', id:'ENGINE'}, 'ok', `Manual allocation run complete — ${created} new trip(s) created`);
+  } else {
+    pushEvent({name:'Allocation Engine', city:'Network', id:'ENGINE'}, 'ok', `Manual allocation run complete — no stations currently need replacement`);
+  }
+}
+function updateEnginePanel(){
+  const pending = daughterStations.filter(ds=>{
+    if(ds.pressure>=CRITICAL_THRESHOLD) return false;
+    return !trips.some(t=>t.status==='enroute' && t.type==='delivery' && t.dest.id===ds.id);
+  }).length;
+  engineStats.pending = pending;
+  document.getElementById('engPending').textContent = pending;
+  document.getElementById('engCreated').textContent = engineStats.created;
+  document.getElementById('engSavings').textContent = engineStats.avgSavings.toFixed(0)+'%';
+  document.getElementById('engDistSaved').textContent = engineStats.distSaved.toFixed(0)+' km';
+  document.getElementById('engineLastRun').textContent = 'Last run: '+minutesAgo(engineStats.lastRun);
+  const pill = document.getElementById('engineStatusPill');
+  pill.classList.toggle('paused', !engineActive);
+  pill.innerHTML = `<i></i>${engineActive?'Active':'Paused'}`;
+}
+document.getElementById('runAllocationBtn').addEventListener('click', ()=> runAllocation(true));
+document.getElementById('autoAllocSwitch').addEventListener('click', function(){
+  engineActive = this.classList.contains('on'); // toggled by generic switch handler after this fires? set below explicitly
+});
+
+/* ---------- THEME ---------- */
+const themeToggle = document.getElementById('themeToggle');
+themeToggle.addEventListener('click', (e)=>{
+  const btn = e.target.closest('button'); if(!btn) return;
+  const theme = btn.dataset.theme;
+  document.documentElement.setAttribute('data-theme', theme);
+  themeToggle.querySelectorAll('button').forEach(b=>b.classList.toggle('active', b===btn));
+  document.getElementById('settingsThemeSwitch').classList.toggle('on', theme==='dark');
+  setMapTheme();
+  requestAnimationFrame(()=>{ if(logMap) logMap.invalidateSize(); });
+});
+document.getElementById('settingsThemeSwitch').addEventListener('click', function(){
+  const isOn = this.classList.toggle('on');
+  const theme = isOn ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', theme);
+  themeToggle.querySelectorAll('button').forEach(b=>b.classList.toggle('active', b.dataset.theme===theme));
+  setMapTheme();
+});
+document.querySelectorAll('.switch').forEach(sw=>{
+  if(sw.id==='settingsThemeSwitch') return;
+  sw.addEventListener('click', ()=>{
+    sw.classList.toggle('on');
+    if(sw.id==='autoAllocSwitch') engineActive = sw.classList.contains('on');
+  });
+});
+
+/* ---------- SIDEBAR COLLAPSE ---------- */
+const sidebar = document.getElementById('sidebar');
+document.getElementById('collapseBtn').addEventListener('click', ()=>{ sidebar.classList.toggle('collapsed'); document.body.classList.toggle('sidebar-collapsed'); });
+
+/* ---------- MOBILE SIDEBAR ---------- */
+const sidebarOverlayEl = document.createElement('div');
+sidebarOverlayEl.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:39;display:none;';
+document.body.insertBefore(sidebarOverlayEl, document.querySelector('.main'));
+function openMobileSidebar(){ sidebar.classList.add('mobile-open'); sidebarOverlayEl.style.display='block'; }
+function closeMobileSidebar(){ sidebar.classList.remove('mobile-open'); sidebarOverlayEl.style.display='none'; }
+document.getElementById('hamburgerBtn').addEventListener('click', ()=>{
+  sidebar.classList.contains('mobile-open') ? closeMobileSidebar() : openMobileSidebar();
+});
+sidebarOverlayEl.addEventListener('click', closeMobileSidebar);
+
+/* ---------- NAV ---------- */
+const views = document.querySelectorAll('.view');
+const navItems = document.querySelectorAll('.navitem');
+const crumbView = document.getElementById('crumbView');
+navItems.forEach(item=>{
+  item.addEventListener('click', ()=>{
+    navItems.forEach(n=>n.classList.remove('active'));
+    item.classList.add('active');
+    const v = item.dataset.view;
+    views.forEach(view=>view.classList.toggle('active', view.id==='view-'+v));
+    crumbView.textContent = item.dataset.label;
+    closeMobileSidebar();
+    if(v==='map'){
+      requestAnimationFrame(()=>requestAnimationFrame(()=>{
+        initMapIfNeeded();
+        if(logMap) logMap.invalidateSize();
+        renderMap();
+      }));
+    }
+    if(v==='mothers') renderMotherCards();
+    if(v==='daughters') renderDaughterList();
+    if(v==='fleet') renderFleetTable();
+    if(v==='trips') renderTripsFull();
+    if(v==='alarms') renderAlarmsView();
+  });
+});
+
+/* ---------- KPI STRIP ---------- */
+const kpiRow = document.getElementById('kpiRow');
+const kpiDefs = [
+  {id:'fleet',    label:'Total Cascades',      color:'var(--mother)'},
+  {id:'transit',  label:'In Transit',          color:'var(--transit)'},
+  {id:'dryout',   label:'Critical / Dry DS',   color:'var(--alert)'},
+  {id:'bays',     label:'Mother Bay Utilization', color:'var(--mother)'},
+  {id:'delivered',label:'Delivered Today',     color:'var(--ok)'},
+];
+kpiRow.innerHTML = kpiDefs.map(k=>`<div class="kpi"><div class="accent" style="background:${k.color}"></div>
+  <div class="label">${k.label}</div><div class="value" id="kpi-${k.id}">--</div><div class="delta up" id="kpi-${k.id}-d">+0.0%</div></div>`).join('');
+function setKpi(id,value,delta,isGood){
+  const v=document.getElementById('kpi-'+id), d=document.getElementById('kpi-'+id+'-d');
+  if(!v) return; v.textContent=value; d.textContent=delta; d.className='delta '+(isGood?'up':'down');
+}
+let deliveredToday = 0;
+function updateKPIs(){
+  const transit = cascades.filter(c=>c.locType==='transit').length;
+  const dryoutCount = daughterStations.filter(ds=>ds.pressure<CRITICAL_THRESHOLD).length;
+  const totalBays = motherStations.length*BAYS_PER_MOTHER;
+  const occBays = motherStations.reduce((s,m)=>s+m.bays.filter(b=>b).length,0);
+  setKpi('fleet', cascades.length, 'network fleet', true);
+  setKpi('transit', transit, transit>0?`${transit} moving`:'none moving', true);
+  setKpi('dryout', dryoutCount, dryoutCount>0?`${dryoutCount} need cascade`:'all healthy', dryoutCount===0);
+  setKpi('bays', `${(occBays/totalBays*100).toFixed(0)}%`, `${occBays}/${totalBays} bays`, true);
+  setKpi('delivered', deliveredToday, 'trips completed', true);
+  document.getElementById('navAlarmCount').textContent = eventLog.filter(e=>e.severity==='alert'||e.severity==='warn').length>0 ? daughterStations.filter(d=>dsStatusKey(d)!=='ok').length : 0;
+  document.getElementById('navDryoutCount').textContent = dryoutCount>0 ? dryoutCount : '';
+  document.getElementById('navDryoutCount').style.display = dryoutCount>0 ? 'inline-block':'none';
+  document.getElementById('bellPing').style.display = dryoutCount>0 ? 'block' : 'none';
+}
+
+/* ---------- EVENT / ALARM LOG ---------- */
+let eventLog = [];
+function pushEvent(station, severity, msg){
+  const time = new Date().toTimeString().slice(0,8);
+  const entry = {time, msg, severity, station, acked:false};
+  eventLog.unshift(entry);
+  if(eventLog.length>200) eventLog.pop();
+  renderFeed('feedOverview', eventLog.slice(0,30));
+  const av = document.querySelector('.view.active');
+  if(av && av.id==='view-alarms') renderAlarmsView();
+  document.getElementById('navAlarmCount').textContent = daughterStations.filter(d=>dsStatusKey(d)!=='ok').length;
+  if(notifPanel && notifPanel.classList.contains('open')) renderNotifList();
+}
+function renderFeed(elId, list){
+  const el = document.getElementById(elId); if(!el) return;
+  el.innerHTML = list.map(ev=>{
+    const color = ev.severity==="alert"?"var(--alert)":ev.severity==="warn"?"var(--warn)":"var(--ok)";
+    return `<div class="ev"><div class="t">${ev.time}</div><div class="b" style="background:${color}"></div>
+      <div class="msg"><b>${ev.msg}</b><span class="meta">${ev.station.name} · ${ev.station.city}</span></div></div>`;
+  }).join('') || `<div style="padding:20px; text-align:center; color:var(--muted); font-size:12px;">No events yet — network nominal.</div>`;
+}
+
+/* ---------- CHARTS ---------- */
+Chart.defaults.font.family = "'IBM Plex Mono', monospace";
+Chart.defaults.font.size = 10;
+let chartStatus=null, chartDeliveries=null;
+const deliveryHourly = Array(12).fill(0);
+
+function buildStatusData(){
+  const buckets = {'Filling':0,'Full':0,'In Transit':0,'Active at DS':0};
+  cascades.forEach(c=>{
+    if(c.status==='at_mother_filling') buckets['Filling']++;
+    else if(c.status==='at_mother_full') buckets['Full']++;
+    else if(c.status==='in_transit_to_daughter'||c.status==='in_transit_to_mother') buckets['In Transit']++;
+    else if(c.status==='at_daughter_active') buckets['Active at DS']++;
+  });
+  return buckets;
+}
+function initDashboardCharts(){
+  const statusData = buildStatusData();
+  const elS = document.getElementById('chartStatus');
+  if(elS){
+    if(chartStatus){
+      chartStatus.data.datasets[0].data = Object.values(statusData);
+      chartStatus.update();
+    } else {
+      chartStatus = new Chart(elS,{
+        type:'bar',
+        data:{ labels:Object.keys(statusData), datasets:[{ data:Object.values(statusData),
+          backgroundColor:['#d6a52a','#14b8a6','#f59e0b','#8b5cf6'], borderRadius:5, borderSkipped:false }] },
+        options:{ maintainAspectRatio:false, animation:{duration:600}, plugins:{legend:{display:false}},
+          scales:{ x:{grid:{display:false},ticks:{color:cssVar('--muted')}},
+                   y:{grid:{color:cssVar('--line')},ticks:{color:cssVar('--muted'),maxTicksLimit:5}} } }
+      });
+    }
+  }
+  const elD = document.getElementById('chartDeliveries');
+  if(elD){
+    if(chartDeliveries){
+      chartDeliveries.data.datasets[0].data = deliveryHourly;
+      chartDeliveries.update();
+    } else {
+      chartDeliveries = new Chart(elD,{
+        type:'bar',
+        data:{ labels:Array.from({length:12},(_,i)=>`H${i+1}`), datasets:[{ data:deliveryHourly,
+          backgroundColor:cssVar('--mother'), borderRadius:5, borderSkipped:false }] },
+        options:{ maintainAspectRatio:false, animation:{duration:600}, plugins:{legend:{display:false}},
+          scales:{ x:{grid:{display:false},ticks:{color:cssVar('--muted')}},
+                   y:{grid:{color:cssVar('--line')},ticks:{color:cssVar('--muted'),maxTicksLimit:5}} } }
+      });
+    }
+  }
+}
+
+/* ---------- OVERVIEW: dryout table, mother bars, mini trips ---------- */
+function renderDryoutTable(){
+  const sorted = daughterStations.slice().sort((a,b)=>a.pressure-b.pressure).slice(0,5);
+  document.getElementById('dryoutTable').innerHTML = sorted.map((ds,i)=>`
+    <tr onclick="openDrawer('daughter','${ds.id}')">
+      <td style="font-weight:700;color:${dsFillColor(ds)};font-size:13px;">#${i+1}</td>
+      <td><b style="font-size:12px">${ds.name}</b><br><span style="font-size:10px;color:var(--muted)">${ds.id}</span></td>
+      <td>${ds.city}</td>
+      <td class="flow" style="color:${dsFillColor(ds)}">${ds.pressure.toFixed(1)}%</td>
+      <td><span class="badge ${dsStatusKey(ds)}">${dsStatusLabel(ds)}</span></td>
+    </tr>`).join('');
+}
+function renderMotherBarsOverview(){
+  const el = document.getElementById('motherBarsOverview');
+  el.innerHTML = motherStations.map(ms=>{
+    const occ = ms.bays.filter(b=>b).length;
+    const pct = occ/BAYS_PER_MOTHER*100;
+    return `<div class="zonebar-row"><div class="zname">${ms.name}</div>
+      <div class="zonebar-track"><div class="zonebar-fill" style="width:${pct}%; background:var(--mother)"></div></div>
+      <div class="zonebar-val">${occ}/${BAYS_PER_MOTHER}</div></div>`;
+  }).join('');
+}
+function tripCardHTML(trip){
+  const cascade = cascadeById(trip.cascadeId);
+  const originIsMother = trip.origin.id && trip.origin.id.startsWith('MS');
+  return `<div class="trip-card" onclick="openDrawer('trip','${trip.id}')">
+    <div class="trip-card-head">
+      <div class="trip-id-wrap"><span class="trip-id">${trip.id}</span><span class="trip-type-tag ${trip.type}">${trip.type}</span></div>
+      <span class="badge ${trip.status==='enroute'?'transit':'ok'}">${trip.status==='enroute'?'EN ROUTE':'DELIVERED'}</span>
+    </div>
+    <div class="trip-route">
+      <div class="trip-node ${originIsMother?'mother':'daughter'}"><div class="tn-dot">${originIsMother?'MS':'DS'}</div><div class="tn-label">${trip.origin.name}</div></div>
+      <div class="trip-path">
+        <div class="trip-path-line"></div>
+        <div class="trip-path-fill" style="width:${trip.progress}%"></div>
+        <div class="trip-truck" style="left:${trip.progress}%"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="1" y="7" width="13" height="8" rx="1"/><path d="M14 10h4l3 3v2h-7"/><circle cx="6" cy="18" r="1.6"/><circle cx="16.5" cy="18" r="1.6"/></svg></div>
+      </div>
+      <div class="trip-node ${originIsMother?'daughter':'mother'}"><div class="tn-dot">${originIsMother?'DS':'MS'}</div><div class="tn-label">${trip.dest.name}</div></div>
+    </div>
+    <div class="trip-meta">
+      <span>${cascade?cascade.id:'—'} · ${cascade?cascade.capacity:'—'}L</span>
+      <span>${trip.distanceKm.toFixed(1)} km</span>
+      <span>${trip.status==='enroute' ? 'ETA '+Math.max(0,Math.round(trip.etaMinutes*(1-trip.progress/100)))+' min' : 'Completed'}</span>
+      <span class="opt-badge">-${trip.savingsPct.toFixed(0)}% route</span>
+    </div>
+    <div class="trip-progress-track"><div class="trip-progress-fill2" style="width:${trip.progress}%"></div></div>
+  </div>`;
+}
+function renderMiniTrips(){
+  const active = trips.filter(t=>t.status==='enroute').slice(0,4);
+  document.getElementById('activeTripCountTag').textContent = trips.filter(t=>t.status==='enroute').length;
+  document.getElementById('miniTripFeed').innerHTML = active.length ? active.map(tripCardHTML).join('') :
+    `<div style="padding:20px; text-align:center; color:var(--muted); font-size:12px;">No active trips — network stable.</div>`;
+}
+
+/* ---------- LEAFLET MAP ---------- */
+let logMap, stationLayer, tripLayer, mapInited=false, logTileLayer=null;
+function currentMapTileUrl(){
+  const theme = document.documentElement.getAttribute('data-theme');
+  return theme==='light'
+    ? 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png'
+    : 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
+}
+function setMapTheme(){
+  if(!mapInited) return;
+  if(logTileLayer) logMap.removeLayer(logTileLayer);
+  logTileLayer = L.tileLayer(currentMapTileUrl(), { attribution:'&copy; OpenStreetMap &copy; CARTO', subdomains:'abcd', maxZoom:19 }).addTo(logMap);
+  logTileLayer.bringToBack();
+}
+function initMapIfNeeded(){
+  if(mapInited) return;
+  logMap = L.map('logMap', {scrollWheelZoom:true}).setView([22.5,79.5], 5);
+  logTileLayer = L.tileLayer(currentMapTileUrl(), { attribution:'&copy; OpenStreetMap &copy; CARTO', subdomains:'abcd', maxZoom:19 }).addTo(logMap);
+  stationLayer = L.layerGroup().addTo(logMap);
+  tripLayer = L.layerGroup().addTo(logMap);
+  mapInited = true;
+  new ResizeObserver(()=>{ if(logMap) logMap.invalidateSize(); }).observe(document.getElementById('logMap'));
+}
+function renderMap(){
+  if(!mapInited) return;
+  stationLayer.clearLayers();
+  tripLayer.clearLayers();
+  document.getElementById('mapStatsTag').textContent = (motherStations.length+daughterStations.length)+' stations';
+
+  motherStations.forEach(ms=>{
+    const icon = L.divIcon({
+      html:`<div style="width:26px;height:26px;border-radius:7px;background:${cssVar('--mother')};border:2px solid ${cssVar('--panel')};box-shadow:0 0 8px ${cssVar('--mother')};display:flex;align-items:center;justify-content:center;color:#04201c;font-family:'IBM Plex Mono',monospace;font-weight:700;font-size:9px;">MS</div>`,
+      className:'', iconSize:[26,26]
+    });
+    const occ = ms.bays.filter(b=>b).length;
+    const marker = L.marker([ms.lat,ms.lng], {icon});
+    marker.bindTooltip(`<div class="ht-title">${ms.name}</div>
+      <div class="ht-row"><span>Bays occupied</span><span>${occ}/${BAYS_PER_MOTHER}</span></div>
+      <div class="ht-row"><span>Compression rate</span><span>${ms.compressionRate.toFixed(1)}/hr</span></div>`,
+      {direction:'top', offset:[0,-14], opacity:1, className:'meter-hover-tip', sticky:true});
+    marker.on('click', ()=> openDrawer('mother', ms.id));
+    stationLayer.addLayer(marker);
+  });
+
+  daughterStations.forEach(ds=>{
+    const color = dsFillColor(ds);
+    const icon = L.divIcon({
+      html:`<div style="width:14px;height:14px;border-radius:50%;background:${color};border:2px solid ${cssVar('--panel')};box-shadow:0 0 6px ${color};"></div>`,
+      className:'', iconSize:[14,14]
+    });
+    const marker = L.marker([ds.lat,ds.lng], {icon});
+    marker.bindTooltip(`<div class="ht-title">${ds.name}</div>
+      <div class="ht-row"><span>Pressure</span><span>${ds.pressure.toFixed(1)}%</span></div>
+      <div class="ht-row"><span>Status</span><span style="color:${color}">${dsStatusLabel(ds)}</span></div>`,
+      {direction:'top', offset:[0,-10], opacity:1, className:'meter-hover-tip', sticky:true});
+    marker.on('click', ()=> openDrawer('daughter', ds.id));
+    stationLayer.addLayer(marker);
+  });
+
+  trips.filter(t=>t.status==='enroute').forEach(trip=>{
+    const line = L.polyline([[trip.origin.lat,trip.origin.lng],[trip.dest.lat,trip.dest.lng]], {
+      color: cssVar('--transit'), weight:2, dashArray:'5,7', opacity:.65
+    });
+    tripLayer.addLayer(line);
+    const lat = trip.origin.lat + (trip.dest.lat-trip.origin.lat)*(trip.progress/100);
+    const lng = trip.origin.lng + (trip.dest.lng-trip.origin.lng)*(trip.progress/100);
+    const truckIcon = L.divIcon({
+      html:`<div style="width:16px;height:16px;border-radius:50%;background:${cssVar('--transit')};border:2px solid ${cssVar('--panel')};box-shadow:0 0 8px ${cssVar('--transit')};"></div>`,
+      className:'', iconSize:[16,16]
+    });
+    const truckMarker = L.marker([lat,lng], {icon:truckIcon});
+    truckMarker.bindTooltip(`<div class="ht-title">${trip.id}</div>
+      <div class="ht-row"><span>${trip.origin.name}</span><span>→</span><span>${trip.dest.name}</span></div>
+      <div class="ht-row"><span>Progress</span><span>${trip.progress.toFixed(0)}%</span></div>`,
+      {direction:'top', offset:[0,-10], opacity:1, className:'meter-hover-tip', sticky:true});
+    truckMarker.on('click', ()=> openDrawer('trip', trip.id));
+    tripLayer.addLayer(truckMarker);
+  });
+}
+
+/* ---------- MOTHER STATION CARDS ---------- */
+function renderMotherCards(){
+  const wrap = document.getElementById('motherCardsWrap');
+  wrap.innerHTML = motherStations.map(ms=>{
+    const occ = ms.bays.filter(b=>b).length;
+    const full = ms.bays.filter(b=>b && cascadeById(b.cascadeId) && cascadeById(b.cascadeId).status==='at_mother_full').length;
+    const filling = occ - full;
+    return `<div class="panel" style="margin-bottom:16px; cursor:pointer;" onclick="openDrawer('mother','${ms.id}')">
+      <h3>${ms.name} <span class="tag">${occ}/${BAYS_PER_MOTHER} bays occupied</span></h3>
+      <div style="display:flex; gap:14px; margin-bottom:14px; flex-wrap:wrap; font-family:var(--font-mono); font-size:11.5px; color:var(--muted);">
+        <span>Full: <b style="color:var(--ok)">${full}</b></span>
+        <span>Filling: <b style="color:var(--warn)">${filling}</b></span>
+        <span>Empty: <b style="color:var(--muted)">${BAYS_PER_MOTHER-occ}</b></span>
+        <span>Compression rate: <b style="color:var(--text)">${ms.compressionRate.toFixed(1)}/hr</b></span>
+      </div>
+      <div class="bay-grid">${ms.bays.map((b,i)=>{
+        if(!b) return `<div class="bay-cell empty"><div class="bc-status">Bay ${i+1}</div><div class="bc-fill"><div class="bc-fill-inner" style="width:0%"></div></div><div class="bc-pct">Empty</div></div>`;
+        const c = cascadeById(b.cascadeId);
+        const isFull = c.status==='at_mother_full';
+        return `<div class="bay-cell"><div class="bc-status">Bay ${i+1}</div><div class="bc-fill"><div class="bc-fill-inner" style="width:${c.pressure}%; background:${isFull?'var(--ok)':'var(--warn)'}"></div></div><div class="bc-pct" style="color:${isFull?'var(--ok)':'var(--warn)'}">${c.pressure.toFixed(0)}%</div></div>`;
+      }).join('')}</div>
+    </div>`;
+  }).join('');
+}
+
+/* ---------- DAUGHTER STATION LIST/GRID ---------- */
+let dsViewMode = 'grid';
+document.getElementById('dsViewModeSeg').addEventListener('click', e=>{
+  const btn = e.target.closest('button'); if(!btn) return;
+  document.querySelectorAll('#dsViewModeSeg button').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active'); dsViewMode = btn.dataset.mode; renderDaughterList();
+});
+const dsCityFilterSel = document.getElementById('dsCityFilter');
+CITIES.forEach(c=>{ const o=document.createElement('option'); o.value=c.name; o.textContent=c.name; dsCityFilterSel.appendChild(o); });
+['dsCityFilter','dsStatusFilter','dsSearch'].forEach(id=>document.getElementById(id).addEventListener('input', renderDaughterList));
+
+function filteredDaughters(){
+  const city = dsCityFilterSel.value, status = document.getElementById('dsStatusFilter').value, q = document.getElementById('dsSearch').value.trim().toLowerCase();
+  return daughterStations.filter(ds=> (city==='all'||ds.city===city) && (status==='all'||dsStatusKey(ds)===status) && (!q||(ds.id+' '+ds.name).toLowerCase().includes(q)) );
+}
+function renderDaughterList(){
+  const list = filteredDaughters();
+  document.getElementById('dsCountTag').textContent = list.length + ' stations';
+  const wrap = document.getElementById('dsListWrap');
+  const grouped = {};
+  list.forEach(ds=>{ (grouped[ds.city]=grouped[ds.city]||[]).push(ds); });
+  const cityKeys = Object.keys(grouped).sort();
+  if(!cityKeys.length){ wrap.innerHTML = `<div class="panel" style="text-align:center; color:var(--muted); padding:40px;">No stations match these filters.</div>`; return; }
+
+  if(dsViewMode==='grid'){
+    wrap.innerHTML = cityKeys.map(city=>`
+      <div class="city-section">
+        <div class="city-section-head"><h4>${city}</h4><span class="count">${grouped[city].length} stations</span></div>
+        <div class="meter-cards">${grouped[city].map(ds=>`
+          <div class="meter-card" onclick="openDrawer('daughter','${ds.id}')">
+            <div class="mc-top"><div><div class="mc-id">${ds.name}</div><div style="font-size:10px;font-family:var(--font-mono);color:var(--muted);margin-top:1px;">${ds.id}</div></div>
+            <span class="badge ${dsStatusKey(ds)}">${dsStatusLabel(ds)}</span></div>
+            <div class="mc-flow" style="color:${dsFillColor(ds)}">${ds.pressure.toFixed(1)}<span>% pressure</span></div>
+            <div class="dryout-bar"><div class="dryout-fill" style="width:${Math.max(2,ds.pressure)}%; background:${dsFillColor(ds)}"></div></div>
+            <div class="mc-meta" style="margin-top:8px;">Mother: ${motherById(ds.motherId).name.replace(' Mother Station','')} · ${ds.dailyVehicles} veh/day</div>
+          </div>`).join('')}</div>
+      </div>`).join('');
+  } else {
+    wrap.innerHTML = cityKeys.map(city=>`
+      <div class="city-section">
+        <div class="city-section-head"><h4>${city}</h4><span class="count">${grouped[city].length} stations</span></div>
+        <div class="panel" style="padding:6px 12px;">
+          <table><thead><tr><th>Station</th><th>Pressure</th><th>Mother Station</th><th>Vehicles/day</th><th>Status</th></tr></thead>
+          <tbody>${grouped[city].map(ds=>`<tr onclick="openDrawer('daughter','${ds.id}')">
+              <td><b style="font-size:12px">${ds.name}</b><br><span style="font-size:10px;color:var(--muted)">${ds.id}</span></td>
+              <td class="flow" style="color:${dsFillColor(ds)}">${ds.pressure.toFixed(1)}%</td>
+              <td style="font-size:11px;color:var(--muted)">${motherById(ds.motherId).name}</td>
+              <td>${ds.dailyVehicles}</td>
+              <td><span class="badge ${dsStatusKey(ds)}">${dsStatusLabel(ds)}</span></td>
+            </tr>`).join('')}</tbody></table>
+        </div>
+      </div>`).join('');
+  }
+}
+
+/* ---------- CASCADE FLEET TABLE ---------- */
+['fleetStatusFilter','fleetSearch'].forEach(id=>document.getElementById(id).addEventListener('input', renderFleetTable));
+function fleetLocationLabel(c){
+  if(c.locType==='mother') return motherById(c.location) ? motherById(c.location).name : c.location;
+  if(c.locType==='daughter') return daughterById(c.location) ? daughterById(c.location).name : c.location;
+  if(c.locType==='transit'){
+    const t = trips.find(tr=>tr.cascadeId===c.id && tr.status==='enroute');
+    return t ? `${t.origin.name} → ${t.dest.name} (${t.progress.toFixed(0)}%)` : 'In transit';
+  }
+  return '—';
+}
+function fleetStatusLabel(s){
+  return { at_mother_filling:'Filling at Mother', at_mother_full:'Full at Mother',
+    in_transit_to_daughter:'→ Daughter', in_transit_to_mother:'→ Mother', at_daughter_active:'Active at Daughter' }[s] || s;
+}
+function fleetStatusBadge(s){
+  if(s==='at_mother_full') return 'ok';
+  if(s==='at_mother_filling') return 'warn';
+  if(s.startsWith('in_transit')) return 'transit';
+  return 'daughter';
+}
+function renderFleetTable(){
+  const status = document.getElementById('fleetStatusFilter').value;
+  const q = document.getElementById('fleetSearch').value.trim().toLowerCase();
+  const list = cascades.filter(c=> (status==='all'||c.status===status) && (!q||c.id.toLowerCase().includes(q)) );
+  document.getElementById('fleetCountTag').textContent = list.length + ' cascades';
+  document.getElementById('fleetTableTag').textContent = list.length + ' units';
+  document.getElementById('fleetTable').innerHTML = list.map(c=>`
+    <tr onclick="openDrawer('cascade','${c.id}')">
+      <td><b>${c.id}</b></td><td>${c.capacity}L</td>
+      <td class="flow" style="color:${c.pressure>=70?'var(--ok)':c.pressure>=30?'var(--warn)':'var(--alert)'}">${c.pressure.toFixed(1)}%</td>
+      <td><span class="badge ${fleetStatusBadge(c.status)}">${fleetStatusLabel(c.status)}</span></td>
+      <td style="font-size:11px; color:var(--muted);">${fleetLocationLabel(c)}</td>
+    </tr>`).join('');
+}
+
+/* ---------- TRIPS PAGE ---------- */
+let tripFilterStatus = 'all', tripFilterType = 'all';
+document.getElementById('tripFilter').addEventListener('click', e=>{
+  const chip = e.target.closest('.sev-chip'); if(!chip) return;
+  document.querySelectorAll('#tripFilter .sev-chip').forEach(c=>c.classList.remove('active'));
+  chip.classList.add('active');
+  if(chip.dataset.status){ tripFilterStatus = chip.dataset.status; tripFilterType='all'; }
+  if(chip.dataset.type){ tripFilterType = chip.dataset.type; tripFilterStatus='all'; }
+  renderTripsFull();
+});
+function renderTripsFull(){
+  let list = trips.slice();
+  if(tripFilterStatus!=='all') list = list.filter(t=>t.status===tripFilterStatus);
+  if(tripFilterType!=='all') list = list.filter(t=>t.type===tripFilterType);
+  document.getElementById('tripCardsFull').innerHTML = list.length ? list.slice(0,40).map(tripCardHTML).join('') :
+    `<div class="panel" style="text-align:center; color:var(--muted); padding:40px;">No trips match this filter.</div>`;
+}
+
+/* ---------- DETAIL DRAWER ---------- */
+const drawerOverlay = document.getElementById('drawerOverlay');
+const meterDrawer = document.getElementById('meterDrawer');
+let drawerChart = null, drawerMap = null;
+document.getElementById('drawerCloseBtn').addEventListener('click', closeDrawer);
+drawerOverlay.addEventListener('click', closeDrawer);
+function closeDrawer(){ drawerOverlay.classList.remove('open'); meterDrawer.classList.remove('open'); }
+
+function openDrawer(type, id){
+  if(type==='mother') return openMotherDrawer(id);
+  if(type==='daughter') return openDaughterDrawer(id);
+  if(type==='cascade') return openCascadeDrawer(id);
+  if(type==='trip') return openTripDrawer(id);
+}
+
+function openMotherDrawer(id){
+  const ms = motherById(id); if(!ms) return;
+  document.getElementById('dDrawerId').textContent = ms.name;
+  document.getElementById('dDrawerSub').innerHTML = `${ms.city} · <span class="badge mother">MOTHER STATION</span>`;
+  const occ = ms.bays.filter(b=>b).length;
+  document.getElementById('drawerBody').innerHTML = `
+    <div class="d-stats">
+      <div class="ds"><div class="l">Bays Occupied</div><div class="v">${occ}/${BAYS_PER_MOTHER}</div></div>
+      <div class="ds"><div class="l">Compression Rate</div><div class="v">${ms.compressionRate.toFixed(1)}/hr</div></div>
+    </div>
+    <div class="d-section-title">Bay status</div>
+    <div class="bay-grid">${ms.bays.map((b,i)=>{
+      if(!b) return `<div class="bay-cell empty"><div class="bc-status">Bay ${i+1}</div><div class="bc-fill"><div class="bc-fill-inner" style="width:0%"></div></div><div class="bc-pct">Empty</div></div>`;
+      const c = cascadeById(b.cascadeId);
+      const isFull = c.status==='at_mother_full';
+      return `<div class="bay-cell"><div class="bc-status">Bay ${i+1}</div><div class="bc-fill"><div class="bc-fill-inner" style="width:${c.pressure}%; background:${isFull?'var(--ok)':'var(--warn)'}"></div></div><div class="bc-pct" style="color:${isFull?'var(--ok)':'var(--warn)'}">${c.pressure.toFixed(0)}%</div></div>`;
+    }).join('')}</div>
+    <div class="d-section-title">Daughter stations served</div>
+    <div class="feed">${daughterStations.filter(d=>d.motherId===ms.id).map(d=>`
+      <div class="ev" style="cursor:pointer" onclick="openDrawer('daughter','${d.id}')"><div class="t"></div><div class="b" style="background:${dsFillColor(d)}"></div>
+      <div class="msg"><b>${d.name}</b><span class="meta">${d.pressure.toFixed(1)}% pressure · ${dsStatusLabel(d)}</span></div></div>`).join('')}
+    </div>
+    <div class="d-section-title">Location</div>
+    <div id="dDrawerMap" style="height:150px; border-radius:8px; border:1px solid var(--line);"></div>`;
+  finishDrawerOpen(ms.lat, ms.lng);
+}
+
+function openDaughterDrawer(id){
+  const ds = daughterById(id); if(!ds) return;
+  document.getElementById('dDrawerId').textContent = ds.name;
+  document.getElementById('dDrawerSub').innerHTML = `${ds.city} · <span class="badge ${dsStatusKey(ds)}">${dsStatusLabel(ds)}</span>`;
+  const cascade = ds.activeCascadeId ? cascadeById(ds.activeCascadeId) : null;
+  const inboundTrip = trips.find(t=>t.status==='enroute' && t.type==='delivery' && t.dest.id===ds.id);
+  document.getElementById('drawerBody').innerHTML = `
+    <div class="d-stats">
+      <div class="ds"><div class="l">Cascade Pressure</div><div class="v" style="color:${dsFillColor(ds)}">${ds.pressure.toFixed(1)}%</div></div>
+      <div class="ds"><div class="l">Active Cascade</div><div class="v">${cascade?cascade.id:'—'}</div></div>
+      <div class="ds"><div class="l">Vehicles / day</div><div class="v">${ds.dailyVehicles}</div></div>
+      <div class="ds"><div class="l">Linked Mother</div><div class="v" style="font-size:12px">${motherById(ds.motherId).name}</div></div>
+    </div>
+    ${inboundTrip ? `<div class="d-section-title">Inbound replacement</div><div class="panel" style="padding:12px;">${tripCardHTML(inboundTrip)}</div>` :
+      (dsStatusKey(ds)!=='ok' ? `<div class="d-section-title">Allocation</div><div style="font-size:12px; color:var(--muted);">No cascade currently en route. <span style="color:var(--mother); cursor:pointer;" onclick="runAllocation(true)">Run allocation now →</span></div>` : '')}
+    <div class="d-section-title">Recent events</div>
+    <div class="feed" id="dDrawerFeedDynamic" style="max-height:200px;"></div>
+    <div class="d-section-title">Location</div>
+    <div id="dDrawerMap" style="height:150px; border-radius:8px; border:1px solid var(--line);"></div>`;
+  const related = eventLog.filter(e=>e.station.id===ds.id).slice(0,15);
+  renderFeed('dDrawerFeedDynamic', related);
+  finishDrawerOpen(ds.lat, ds.lng);
+}
+
+function openCascadeDrawer(id){
+  const c = cascadeById(id); if(!c) return;
+  document.getElementById('dDrawerId').textContent = c.id;
+  document.getElementById('dDrawerSub').innerHTML = `${c.capacity}L capacity · <span class="badge ${fleetStatusBadge(c.status)}">${fleetStatusLabel(c.status)}</span>`;
+  document.getElementById('drawerBody').innerHTML = `
+    <div class="d-stats">
+      <div class="ds"><div class="l">Pressure</div><div class="v" style="color:${c.pressure>=70?'var(--ok)':c.pressure>=30?'var(--warn)':'var(--alert)'}">${c.pressure.toFixed(1)}%</div></div>
+      <div class="ds"><div class="l">Capacity</div><div class="v">${c.capacity}L</div></div>
+      <div class="ds"><div class="l">Location</div><div class="v" style="font-size:12px">${fleetLocationLabel(c)}</div></div>
+      <div class="ds"><div class="l">Status</div><div class="v" style="font-size:12px">${fleetStatusLabel(c.status)}</div></div>
+    </div>
+    <div class="d-section-title">Pressure</div>
+    <div class="dryout-bar" style="height:12px;"><div class="dryout-fill" style="width:${Math.max(2,c.pressure)}%; background:${c.pressure>=70?'var(--ok)':c.pressure>=30?'var(--warn)':'var(--alert)'}"></div></div>`;
+  meterDrawer.querySelector('#drawerBody').insertAdjacentHTML('beforeend','');
+  drawerOverlay.classList.add('open'); meterDrawer.classList.add('open');
+}
+
+function openTripDrawer(id){
+  const t = trips.find(x=>x.id===id); if(!t) return;
+  const cascade = cascadeById(t.cascadeId);
+  document.getElementById('dDrawerId').textContent = t.id;
+  document.getElementById('dDrawerSub').innerHTML = `${t.type.toUpperCase()} · <span class="badge ${t.status==='enroute'?'transit':'ok'}">${t.status==='enroute'?'EN ROUTE':'DELIVERED'}</span>`;
+  document.getElementById('drawerBody').innerHTML = `
+    ${tripCardHTML(t)}
+    <div class="d-stats" style="margin-top:16px;">
+      <div class="ds"><div class="l">Truck</div><div class="v" style="font-size:14px">${t.truckId}</div></div>
+      <div class="ds"><div class="l">Driver</div><div class="v" style="font-size:13px">${t.driver}</div></div>
+      <div class="ds"><div class="l">Distance (optimized)</div><div class="v">${t.distanceKm.toFixed(1)} km</div></div>
+      <div class="ds"><div class="l">Baseline distance</div><div class="v">${t.naiveDistanceKm.toFixed(1)} km</div></div>
+      <div class="ds"><div class="l">Route savings</div><div class="v" style="color:var(--ok)">${t.savingsPct.toFixed(1)}%</div></div>
+      <div class="ds"><div class="l">Cascade</div><div class="v" style="font-size:13px">${cascade?cascade.id+' · '+cascade.capacity+'L':'—'}</div></div>
+    </div>`;
+  drawerOverlay.classList.add('open'); meterDrawer.classList.add('open');
+}
+
+function finishDrawerOpen(lat,lng){
+  drawerOverlay.classList.add('open'); meterDrawer.classList.add('open');
+  setTimeout(()=>{
+    const mapEl = document.getElementById('dDrawerMap');
+    if(!mapEl) return;
+    if(drawerMap){ drawerMap.remove(); drawerMap=null; }
+    drawerMap = L.map('dDrawerMap', {zoomControl:false, dragging:false, scrollWheelZoom:false}).setView([lat,lng], 11);
+    L.tileLayer(currentMapTileUrl(), {subdomains:'abcd'}).addTo(drawerMap);
+    L.marker([lat,lng]).addTo(drawerMap);
+    drawerMap.invalidateSize();
+  }, 120);
+}
+
+/* ---------- ALARMS VIEW ---------- */
+let sevFilterVal = 'all';
+document.getElementById('sevFilter').addEventListener('click',(e)=>{
+  const chip = e.target.closest('.sev-chip'); if(!chip) return;
+  document.querySelectorAll('#sevFilter .sev-chip').forEach(c=>c.classList.remove('active'));
+  chip.classList.add('active'); sevFilterVal = chip.dataset.sev; renderAlarmsView();
+});
+function renderAlarmsView(){
+  const critical = eventLog.filter(e=>e.severity==='alert').length;
+  const warn = eventLog.filter(e=>e.severity==='warn').length;
+  const resolved = eventLog.filter(e=>e.severity==='ok').length;
+  document.getElementById('alarmKpis').innerHTML = [
+    ['Total events (session)', eventLog.length, 'var(--text)'],
+    ['Critical', critical, 'var(--alert)'],
+    ['Warnings', warn, 'var(--warn)'],
+    ['Resolved / nominal', resolved, 'var(--ok)'],
+  ].map(([l,v,c])=>`<div class="kpi"><div class="accent" style="background:${c}"></div><div class="label">${l}</div><div class="value">${v}</div></div>`).join('');
+  const list = sevFilterVal==='all' ? eventLog : eventLog.filter(e=>e.severity===sevFilterVal);
+  document.getElementById('alarmCountTag').textContent = list.length+' events';
+  document.getElementById('alarmTable').innerHTML = list.slice(0,60).map((ev)=>{
+    return `<tr><td>${ev.time}</td><td><span class="badge ${ev.severity}">${ev.severity.toUpperCase()}</span></td>
+      <td>${ev.station.name}</td><td>${ev.station.city}</td><td style="font-family:var(--font-display);">${ev.msg}</td>
+      <td><button class="ack-btn ${ev.acked?'done':''}" onclick="ackEvent(${eventLog.indexOf(ev)}, this)">${ev.acked?'Acked':'Acknowledge'}</button></td></tr>`;
+  }).join('') || `<tr><td colspan="6" style="text-align:center; color:var(--muted); padding:24px;">No events in this category.</td></tr>`;
+}
+function ackEvent(idx, btn){ if(eventLog[idx]){ eventLog[idx].acked = true; btn.textContent='Acked'; btn.classList.add('done'); } }
+document.getElementById('exportAlarmsBtn').addEventListener('click', ()=>{
+  const rows = [['Time','Severity','Station','City','Description']].concat(eventLog.map(e=>[e.time,e.severity,e.station.name,e.station.city,e.msg]));
+  const csv = rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n');
+  const blob = new Blob([csv], {type:'text/csv'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'altrex-cascade-alarms-export.csv'; a.click();
+});
+
+/* ---------- PDF REPORTS ---------- */
+function generateReport(type){
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({unit:'pt', format:'a4'});
+  const pageW = doc.internal.pageSize.getWidth();
+  const margin = 40; let y = 50;
+
+  doc.setFillColor(20,184,166); doc.rect(0,0,pageW,70,'F');
+  doc.setTextColor(2,20,18); doc.setFont('helvetica','bold'); doc.setFontSize(18);
+  doc.text('Altrex Cascade — CNG Logistics Console', margin, 32);
+  doc.setFontSize(10); doc.setFont('helvetica','normal');
+  doc.text('Demo report · generated ' + new Date().toLocaleString(), margin, 50);
+  y = 95; doc.setTextColor(20,20,20);
+
+  if(type==='movement'){
+    doc.setFontSize(14); doc.setFont('helvetica','bold'); doc.text('Daily Cascade Movement Report', margin, y); y+=22;
+    doc.setFontSize(10); doc.setFont('helvetica','normal');
+    doc.text(`${trips.length} trips recorded this session · ${deliveredToday} delivered · engine avg savings ${engineStats.avgSavings.toFixed(1)}%.`, margin, y); y+=24;
+    doc.setFont('helvetica','bold');
+    doc.text('Trip', margin, y); doc.text('Type', margin+70, y); doc.text('Truck', margin+130, y); doc.text('Route', margin+190, y); doc.text('Dist(km)', margin+360, y); doc.text('Saved%', margin+420, y); doc.text('Status', margin+470, y);
+    y+=8; doc.line(margin, y, pageW-margin, y); y+=14; doc.setFont('helvetica','normal');
+    trips.slice(0,45).forEach(t=>{
+      doc.text(t.id, margin, y); doc.text(t.type, margin+70, y); doc.text(t.truckId, margin+130, y);
+      doc.text(`${t.origin.name} -> ${t.dest.name}`, margin+190, y, {maxWidth:165}); doc.text(t.distanceKm.toFixed(1), margin+360, y);
+      doc.text(t.savingsPct.toFixed(0)+'%', margin+420, y); doc.text(t.status.toUpperCase(), margin+470, y);
+      y+=16; if(y>760){ doc.addPage(); y=50; }
+    });
+  }
+
+  if(type==='dryout'){
+    doc.setFontSize(14); doc.setFont('helvetica','bold'); doc.text('Dryout Risk Report', margin, y); y+=22;
+    doc.setFontSize(10); doc.setFont('helvetica','normal');
+    const atRisk = daughterStations.filter(d=>dsStatusKey(d)!=='ok').length;
+    doc.text(`${atRisk} of ${daughterStations.length} daughter stations currently below healthy threshold.`, margin, y); y+=24;
+    doc.setFont('helvetica','bold');
+    doc.text('Station', margin, y); doc.text('City', margin+180, y); doc.text('Pressure', margin+250, y); doc.text('Mother Station', margin+320, y); doc.text('Status', margin+440, y);
+    y+=8; doc.line(margin, y, pageW-margin, y); y+=14; doc.setFont('helvetica','normal');
+    daughterStations.slice().sort((a,b)=>a.pressure-b.pressure).forEach(ds=>{
+      doc.text(ds.name, margin, y, {maxWidth:170}); doc.text(ds.city, margin+180, y); doc.text(ds.pressure.toFixed(1)+'%', margin+250, y);
+      doc.text(motherById(ds.motherId).name, margin+320, y, {maxWidth:110}); doc.text(dsStatusLabel(ds), margin+440, y);
+      y+=16; if(y>760){ doc.addPage(); y=50; }
+    });
+  }
+
+  if(type==='mother'){
+    doc.setFontSize(14); doc.setFont('helvetica','bold'); doc.text('Mother Station Utilization Report', margin, y); y+=22;
+    doc.setFontSize(10); doc.setFont('helvetica','normal');
+    doc.text(`${motherStations.length} mother stations, ${BAYS_PER_MOTHER} bays each.`, margin, y); y+=24;
+    motherStations.forEach(ms=>{
+      const occ = ms.bays.filter(b=>b).length;
+      const full = ms.bays.filter(b=>b && cascadeById(b.cascadeId) && cascadeById(b.cascadeId).status==='at_mother_full').length;
+      doc.setFont('helvetica','bold'); doc.text(ms.name, margin, y); y+=16; doc.setFont('helvetica','normal');
+      doc.text(`Bays occupied: ${occ}/${BAYS_PER_MOTHER} · Full: ${full} · Filling: ${occ-full} · Compression rate: ${ms.compressionRate.toFixed(1)}/hr`, margin, y); y+=22;
+      if(y>750){ doc.addPage(); y=50; }
+    });
+  }
+
+  doc.setFontSize(8); doc.setTextColor(150);
+  doc.text('Simulated demo data — for presentation purposes only. Altrex Cascade Console v1.0', margin, 825);
+  doc.save(`altrex-cascade-${type}-report.pdf`);
+}
+
+/* ---------- NOTIFICATION PANEL ---------- */
+let notifFilter = 'all';
+let notifRead = new Set();
+const notifPanel   = document.getElementById('notifPanel');
+const notifOverlay = document.getElementById('notifOverlay');
+const bellBtn      = document.getElementById('bellBtn');
+function openNotifPanel(){ if(!notifPanel||!notifOverlay) return; notifPanel.classList.add('open'); notifOverlay.classList.add('open'); renderNotifList(); }
+function closeNotifPanel(){ if(!notifPanel||!notifOverlay) return; notifPanel.classList.remove('open'); notifOverlay.classList.remove('open'); }
+if(bellBtn) bellBtn.addEventListener('click', (e)=>{ e.stopPropagation(); notifPanel && notifPanel.classList.contains('open') ? closeNotifPanel() : openNotifPanel(); });
+if(notifOverlay) notifOverlay.addEventListener('click', closeNotifPanel);
+const _notifClose = document.getElementById('notifClose'); if(_notifClose) _notifClose.addEventListener('click', closeNotifPanel);
+const _notifClear = document.getElementById('notifClear'); if(_notifClear) _notifClear.addEventListener('click', ()=>{
+  eventLog.forEach((_,i)=>notifRead.add(i));
+  const bp = document.getElementById('bellPing'); if(bp) bp.style.display='none';
+  renderNotifList();
+});
+const _notifTabs = document.getElementById('notifTabs'); if(_notifTabs) _notifTabs.addEventListener('click', e=>{
+  const t = e.target.closest('.notif-tab'); if(!t) return;
+  document.querySelectorAll('.notif-tab').forEach(x=>x.classList.remove('active'));
+  t.classList.add('active'); notifFilter = t.dataset.filter; renderNotifList();
+});
+function renderNotifList(){
+  const list = notifFilter==='all' ? eventLog : eventLog.filter(e=>e.severity===notifFilter);
+  const badge = eventLog.filter((_,i)=>!notifRead.has(i)).length;
+  document.getElementById('notifBadge').textContent = badge;
+  document.getElementById('notifBadge').style.display = badge ? 'inline' : 'none';
+  const el = document.getElementById('notifList');
+  if(!list.length){ el.innerHTML = '<div class="notif-empty">No events in this category</div>'; return; }
+  el.innerHTML = list.slice(0,50).map((ev)=>{
+    const color = ev.severity==='alert'?'var(--alert)':ev.severity==='warn'?'var(--warn)':'var(--ok)';
+    const unread = !notifRead.has(eventLog.indexOf(ev));
+    return `<div class="notif-item" onclick="notifRead.add(${eventLog.indexOf(ev)}); closeNotifPanel(); renderNotifList();">
+      <div class="notif-dot" style="background:${color};${ev.severity==='alert'?'box-shadow:0 0 6px '+color:''}"></div>
+      <div class="notif-body">
+        <b${unread?' style="color:var(--text)"':''}>${ev.msg}</b>
+        <div class="nm">${ev.station.name} · ${ev.station.city}</div>
+        <div class="nt">${ev.time}${unread?' &nbsp;<span style="color:var(--mother);font-size:9px">● NEW</span>':''}</div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+/* ---------- CLOCK ---------- */
+function tickClock(){
+  const t = new Date().toTimeString().slice(0,8);
+  ['clock1','clock2','clock3','clock4'].forEach(id=>{ const el=document.getElementById(id); if(el) el.textContent=t; });
+}
+setInterval(tickClock,1000); tickClock();
+
+/* ---------- SIMULATION LOOP ---------- */
+function simulateTick(){
+  // 1. deplete daughter station pressure (dispensing)
+  daughterStations.forEach(ds=>{
+    if(ds.pressure<=0){ ds.pressure = 0; return; }
+    ds.pressure = Math.max(0, ds.pressure - rand(0.4,1.4)*ds.demandFactor);
+    if(ds.pressure<=0 && dsStatusKey(ds)!=='dry'){
+      pushEvent(ds, 'alert', `${ds.name} is DRY — dispensing halted, awaiting cascade replacement`);
+    } else if(ds.pressure<CRITICAL_THRESHOLD && ds.pressure>CRITICAL_THRESHOLD-2){
+      pushEvent(ds, 'alert', `${ds.name} cascade pressure critical (${ds.pressure.toFixed(0)}%) — allocation requested`);
+    } else if(ds.pressure<LOW_THRESHOLD && ds.pressure>LOW_THRESHOLD-2){
+      pushEvent(ds, 'warn', `${ds.name} cascade running low (${ds.pressure.toFixed(0)}%)`);
+    }
+  });
+
+  // 2. progress bay filling at mother stations
+  motherStations.forEach(ms=>{
+    ms.bays.forEach(b=>{
+      if(!b) return;
+      const c = cascadeById(b.cascadeId);
+      if(!c) return;
+      if(c.status==='at_mother_filling'){
+        c.pressure = Math.min(100, c.pressure + rand(3,7));
+        if(c.pressure>=100){ c.status='at_mother_full'; pushEvent({name:ms.name,city:ms.city,id:ms.id}, 'ok', `Cascade ${c.id} full and ready for dispatch at ${ms.name}`); }
+      }
+    });
+  });
+
+  // 3. progress active trips
+  trips.filter(t=>t.status==='enroute').forEach(trip=>{
+    trip.progress = Math.min(100, trip.progress + rand(9,16));
+    if(trip.progress>=100){
+      trip.progress = 100; trip.status='delivered';
+      const truck = trucks.find(tr=>tr.id===trip.truckId);
+      if(truck){ truck.busy=false; truck.currentTripId=null; }
+      const cascade = cascadeById(trip.cascadeId);
+      deliveredToday++;
+      if(trip.type==='delivery'){
+        const ds = daughterById(trip.dest.id);
+        const oldCascadeId = ds.activeCascadeId;
+        cascade.status = 'at_daughter_active'; cascade.pressure = 100; cascade.locType='daughter'; cascade.location=ds.id;
+        ds.activeCascadeId = cascade.id; ds.pressure = 100;
+        pushEvent(ds, 'ok', `Full cascade ${cascade.id} delivered to ${ds.name} — pressure restored to 100%`);
+        // backhaul: send old cascade back to nearest mother for refill
+        if(oldCascadeId){
+          const oldC = cascadeById(oldCascadeId);
+          if(oldC && oldC.id!==cascade.id){
+            const nearestMs = motherStations.slice().sort((a,b)=>haversine(ds,a)-haversine(ds,b))[0];
+            const backTrip = createTrip(ds, nearestMs, oldC, 'pickup');
+            if(backTrip) pushEvent(ds, 'ok', `Backhaul: empty cascade ${oldC.id} routed to ${nearestMs.name} for refill (optimized ${backTrip.savingsPct.toFixed(0)}%)`);
+          }
+        }
+      } else if(trip.type==='pickup'){
+        const ms = motherById(trip.dest.id);
+        cascade.status='at_mother_filling'; cascade.pressure = rand(2,8); cascade.locType='mother'; cascade.location=ms.id;
+        const emptyBay = ms.bays.findIndex(b=>b===null);
+        if(emptyBay>=0){ ms.bays[emptyBay] = { cascadeId: cascade.id }; }
+        pushEvent({name:ms.name,city:ms.city,id:ms.id}, 'ok', `Empty cascade ${cascade.id} returned to ${ms.name} — refilling started`);
+      }
+      document.getElementById('navTripCount').textContent = trips.filter(t=>t.status==='enroute').length;
+    }
+  });
+
+  // 4. delivery hourly bucket (for chart)
+  const hourIdx = new Date().getHours()%12;
+  deliveryHourly[hourIdx] = trips.filter(t=>t.status==='delivered').length;
+
+  // 5. auto-allocation
+  if(engineActive) runAllocation(false);
+  updateEnginePanel();
+
+  updateKPIs();
+
+  const activeView = document.querySelector('.view.active').id;
+  if(activeView==='view-overview'){ initDashboardCharts(); renderDryoutTable(); renderMotherBarsOverview(); renderMiniTrips(); }
+  if(activeView==='view-map') renderMap();
+  if(activeView==='view-mothers') renderMotherCards();
+  if(activeView==='view-daughters') renderDaughterList();
+  if(activeView==='view-fleet') renderFleetTable();
+  if(activeView==='view-trips') renderTripsFull();
+  if(activeView==='view-alarms') renderAlarmsView();
+}
+
+/* ---------- INITIAL PAINT ---------- */
+(function seedInitialTrips(){
+  // create a handful of initial in-flight trips so the demo isn't empty on load
+  for(let i=0;i<5;i++){
+    const ds = randChoice(daughterStations.filter(d=>d.pressure<70));
+    if(!ds) continue;
+    const found = findNearestMotherWithFullCascade(ds);
+    if(found){
+      found.ms.bays[found.bayIdx] = null;
+      const trip = createTrip(found.ms, ds, found.cascade, 'delivery');
+      if(trip) trip.progress = rand(10,70);
+    }
+  }
+})();
+(function seedEvents(){
+  const severities = ['alert','warn','ok','warn','alert','ok','warn','ok'];
+  severities.forEach((sev,i)=>{
+    const ds = randChoice(daughterStations);
+    const msgs = {
+      alert:[`${ds.name} cascade pressure critical — allocation requested`, `${ds.name} approaching dryout`],
+      warn:[`${ds.name} cascade running low`, `Trip delay reported near ${ds.name}`],
+      ok:[`Cascade delivered to ${ds.name}`, `${ds.name} pressure restored to 100%`],
+    };
+    eventLog.push({time:new Date(Date.now()-(severities.length-i)*rand(90,300)*1000).toTimeString().slice(0,8), msg:randChoice(msgs[sev]), severity:sev, station:ds, acked:false});
+  });
+})();
+updateKPIs(); renderDryoutTable(); renderMotherBarsOverview(); renderMiniTrips(); renderFeed('feedOverview', eventLog.slice(0,30)); updateEnginePanel();
+requestAnimationFrame(()=>requestAnimationFrame(initDashboardCharts));
+setInterval(simulateTick, 4000);
+</script>
+</body>
+</html>
