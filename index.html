@@ -695,12 +695,12 @@ function haversine(a,b){
 }
 
 /* ---------- MOTHER STATIONS ---------- */
-const MOTHER_CITY_NAMES = ["Delhi","Pune","Hyderabad"];
+const MOTHER_CITY_NAMES = CITIES.map(c=>c.name);
 const BAYS_PER_MOTHER = 6;
 let motherStations = MOTHER_CITY_NAMES.map((cityName, i)=>{
   const c = CITIES.find(x=>x.name===cityName);
   return {
-    id: `MS-0${i+1}`, name: `${cityName} Mother Station`, city: cityName,
+    id: `MS-${String(i+1).padStart(2,'0')}`, name: `${cityName} Mother Station`, city: cityName,
     lat: c.lat + rand(-0.02,0.02), lng: c.lng + rand(-0.02,0.02),
     bays: Array(BAYS_PER_MOTHER).fill(null),
     compressionRate: rand(8,14), // cascades/hr equivalent fill rate
