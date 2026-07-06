@@ -226,6 +226,7 @@ tr:hover td{background:var(--panel-2); cursor:pointer;}
 
 /* Map */
 #logMap{width:100%; height:560px; border-radius:var(--radius); border:1px solid var(--line); background:var(--panel-2);}
+.truck-marker-icon{transition:transform .28s linear; will-change:transform;}
 .leaflet-popup-content-wrapper{background:var(--panel); color:var(--text); border-radius:8px;}
 .leaflet-popup-tip{background:var(--panel);}
 .popup-title{font-weight:600; font-size:13px; margin-bottom:4px;}
@@ -724,12 +725,12 @@ let dsIdc = 1;
 CITIES.forEach(city=>{
   for(let i=0;i<3;i++){
     const lat = city.lat + rand(-0.08,0.08), lng = city.lng + rand(-0.08,0.08);
-    const nearestMother = motherStations.slice().sort((a,b)=> haversine({lat,lng},a) - haversine({lat,lng},b))[0];
+    const cityMother = motherStations.find(ms=>ms.city===city.name);
     daughterStations.push({
       id: `DS-${String(dsIdc++).padStart(3,'0')}`,
       name: `${city.name} ${randChoice(LOCALITIES)}`,
       city: city.name, lat, lng,
-      motherId: nearestMother.id,
+      motherId: cityMother.id,
       pressure: rand(35,100),
       demandFactor: rand(0.6,1.6),
       activeCascadeId: null,
@@ -827,11 +828,9 @@ function createTrip(originStation, destStation, cascade, type){
 }
 
 function findNearestMotherWithFullCascade(ds){
-  const sorted = motherStations.slice().sort((a,b)=> haversine(ds,a)-haversine(ds,b));
-  for(const ms of sorted){
-    const bayIdx = ms.bays.findIndex(b=> b && cascadeById(b.cascadeId) && cascadeById(b.cascadeId).status==='at_mother_full');
-    if(bayIdx>=0) return { ms, bayIdx, cascade: cascadeById(ms.bays[bayIdx].cascadeId) };
-  }
+  const ms = motherById(ds.motherId);
+  const bayIdx = ms.bays.findIndex(b=> b && cascadeById(b.cascadeId) && cascadeById(b.cascadeId).status==='at_mother_full');
+  if(bayIdx>=0) return { ms, bayIdx, cascade: cascadeById(ms.bays[bayIdx].cascadeId) };
   return null;
 }
 
@@ -844,7 +843,7 @@ function runAllocation(manual){
     if(hasInbound) return;
     const found = findNearestMotherWithFullCascade(ds);
     if(!found){
-      pushEvent({name:ds.name, city:ds.city, id:ds.id}, 'alert', `No available full cascade near ${ds.name} — allocation pending, backlog at nearest mother station`);
+      pushEvent({name:ds.name, city:ds.city, id:ds.id}, 'alert', `No available full cascade at ${motherById(ds.motherId).name} — allocation pending, backlog at local mother station`);
       return;
     }
     found.ms.bays[found.bayIdx] = null; // vacate bay
@@ -1096,7 +1095,7 @@ function renderMotherBarsOverview(){
 function tripCardHTML(trip){
   const cascade = cascadeById(trip.cascadeId);
   const originIsMother = trip.origin.id && trip.origin.id.startsWith('MS');
-  return `<div class="trip-card" onclick="openDrawer('trip','${trip.id}')">
+  return `<div class="trip-card" data-trip-id="${trip.id}" onclick="openDrawer('trip','${trip.id}')">
     <div class="trip-card-head">
       <div class="trip-id-wrap"><span class="trip-id">${trip.id}</span><span class="trip-type-tag ${trip.type}">${trip.type}</span></div>
       <span class="badge ${trip.status==='enroute'?'transit':'ok'}">${trip.status==='enroute'?'EN ROUTE':'DELIVERED'}</span>
@@ -1121,7 +1120,7 @@ function tripCardHTML(trip){
 }
 function tripCardCompactHTML(trip){
   const cascade = cascadeById(trip.cascadeId);
-  return `<div class="trip-card compact" onclick="openDrawer('trip','${trip.id}')">
+  return `<div class="trip-card compact" data-trip-id="${trip.id}" onclick="openDrawer('trip','${trip.id}')">
     <div class="trip-card-head">
       <div class="trip-id-wrap"><span class="trip-id">${trip.id}</span><span class="trip-type-tag ${trip.type}">${trip.type}</span></div>
       <span class="badge ${trip.status==='enroute'?'transit':'ok'}">${trip.status==='enroute'?'EN ROUTE':'DELIVERED'}</span>
@@ -1136,10 +1135,35 @@ function tripCardCompactHTML(trip){
     <div class="trip-progress-track"><div class="trip-progress-fill2" style="width:${trip.progress}%"></div></div>
   </div>`;
 }
+// Mutates an already-rendered trip-card's live values in place (instead of replacing its
+// innerHTML) so the CSS transitions on .trip-truck/.trip-path-fill/.trip-progress-fill2 actually
+// animate between frequent small progress updates rather than jumping.
+function updateTripCardInPlace(card, trip){
+  const truckEl = card.querySelector('.trip-truck');
+  if(truckEl) truckEl.style.left = trip.progress+'%';
+  const pathFill = card.querySelector('.trip-path-fill');
+  if(pathFill) pathFill.style.width = trip.progress+'%';
+  const progFill = card.querySelector('.trip-progress-fill2');
+  if(progFill) progFill.style.width = trip.progress+'%';
+  const badge = card.querySelector('.trip-card-head .badge');
+  if(badge){ badge.className = `badge ${trip.status==='enroute'?'transit':'ok'}`; badge.textContent = trip.status==='enroute'?'EN ROUTE':'DELIVERED'; }
+  const metaSpans = card.querySelectorAll('.trip-meta span');
+  if(metaSpans.length>=3){
+    metaSpans[2].textContent = trip.status==='enroute' ? 'ETA '+Math.max(0,Math.round(trip.etaMinutes*(1-trip.progress/100)))+' min' : 'Completed';
+  }
+}
 function renderMiniTrips(){
   const active = trips.filter(t=>t.status==='enroute').slice(0,4);
   document.getElementById('activeTripCountTag').textContent = trips.filter(t=>t.status==='enroute').length;
-  document.getElementById('miniTripFeed').innerHTML = active.length ? active.map(tripCardHTML).join('') :
+  const wrap = document.getElementById('miniTripFeed');
+  const existingIds = Array.from(wrap.children).map(c=>c.dataset && c.dataset.tripId);
+  const newIds = active.map(t=>t.id);
+  const sameSet = active.length>0 && existingIds.length===newIds.length && existingIds.every((id,i)=>id===newIds[i]);
+  if(sameSet){
+    active.forEach(trip=>{ const card = wrap.querySelector(`[data-trip-id="${trip.id}"]`); if(card) updateTripCardInPlace(card, trip); });
+    return;
+  }
+  wrap.innerHTML = active.length ? active.map(tripCardHTML).join('') :
     `<div style="padding:20px; text-align:center; color:var(--muted); font-size:12px;">No active trips — network stable.</div>`;
 }
 
@@ -1166,10 +1190,11 @@ function initMapIfNeeded(){
   mapInited = true;
   new ResizeObserver(()=>{ if(logMap) logMap.invalidateSize(); }).observe(document.getElementById('logMap'));
 }
-function renderMap(){
+// Station markers change slowly (bay occupancy, pressure) so they're rebuilt on the slow
+// simulation tick only — cheap, and avoids flicker/tooltip resets on every movement frame.
+function renderStationsOnMap(){
   if(!mapInited) return;
   stationLayer.clearLayers();
-  tripLayer.clearLayers();
   document.getElementById('mapStatsTag').textContent = (motherStations.length+daughterStations.length)+' stations';
 
   motherStations.forEach(ms=>{
@@ -1201,26 +1226,55 @@ function renderMap(){
     marker.on('click', ()=> openDrawer('daughter', ds.id));
     stationLayer.addLayer(marker);
   });
+}
 
-  trips.filter(t=>t.status==='enroute').forEach(trip=>{
-    const line = L.polyline([[trip.origin.lat,trip.origin.lng],[trip.dest.lat,trip.dest.lng]], {
-      color: cssVar('--transit'), weight:2, dashArray:'5,7', opacity:.65
-    });
-    tripLayer.addLayer(line);
+// Truck markers persist across calls (keyed by trip id) and are moved via setLatLng instead of
+// being torn down and recreated — combined with the .truck-marker-icon CSS transition, this is
+// what makes cascade movement glide smoothly instead of jumping on every render.
+let truckMarkers = {};
+function renderTripsOnMap(){
+  if(!mapInited) return;
+  const activeTrips = trips.filter(t=>t.status==='enroute');
+  const activeIds = new Set(activeTrips.map(t=>t.id));
+
+  Object.keys(truckMarkers).forEach(id=>{
+    if(!activeIds.has(id)){
+      tripLayer.removeLayer(truckMarkers[id].marker);
+      tripLayer.removeLayer(truckMarkers[id].line);
+      delete truckMarkers[id];
+    }
+  });
+
+  activeTrips.forEach(trip=>{
     const lat = trip.origin.lat + (trip.dest.lat-trip.origin.lat)*(trip.progress/100);
     const lng = trip.origin.lng + (trip.dest.lng-trip.origin.lng)*(trip.progress/100);
-    const truckIcon = L.divIcon({
-      html:`<div style="width:16px;height:16px;border-radius:50%;background:${cssVar('--transit')};border:2px solid ${cssVar('--panel')};box-shadow:0 0 8px ${cssVar('--transit')};"></div>`,
-      className:'', iconSize:[16,16]
-    });
-    const truckMarker = L.marker([lat,lng], {icon:truckIcon});
-    truckMarker.bindTooltip(`<div class="ht-title">${trip.id}</div>
+    let entry = truckMarkers[trip.id];
+    if(!entry){
+      const line = L.polyline([[trip.origin.lat,trip.origin.lng],[trip.dest.lat,trip.dest.lng]], {
+        color: cssVar('--transit'), weight:2, dashArray:'5,7', opacity:.65
+      });
+      tripLayer.addLayer(line);
+      const truckIcon = L.divIcon({
+        html:`<div style="width:16px;height:16px;border-radius:50%;background:${cssVar('--transit')};border:2px solid ${cssVar('--panel')};box-shadow:0 0 8px ${cssVar('--transit')};"></div>`,
+        className:'truck-marker-icon', iconSize:[16,16]
+      });
+      const marker = L.marker([lat,lng], {icon:truckIcon});
+      marker.bindTooltip('', {direction:'top', offset:[0,-10], opacity:1, className:'meter-hover-tip', sticky:true});
+      marker.on('click', ()=> openDrawer('trip', trip.id));
+      tripLayer.addLayer(marker);
+      entry = { marker, line };
+      truckMarkers[trip.id] = entry;
+    } else {
+      entry.marker.setLatLng([lat,lng]);
+    }
+    entry.marker.setTooltipContent(`<div class="ht-title">${trip.id}</div>
       <div class="ht-row"><span>${trip.origin.name}</span><span>→</span><span>${trip.dest.name}</span></div>
-      <div class="ht-row"><span>Progress</span><span>${trip.progress.toFixed(0)}%</span></div>`,
-      {direction:'top', offset:[0,-10], opacity:1, className:'meter-hover-tip', sticky:true});
-    truckMarker.on('click', ()=> openDrawer('trip', trip.id));
-    tripLayer.addLayer(truckMarker);
+      <div class="ht-row"><span>Progress</span><span>${trip.progress.toFixed(0)}%</span></div>`);
   });
+}
+function renderMap(){
+  renderStationsOnMap();
+  renderTripsOnMap();
 }
 
 /* ---------- MOTHER STATION CARDS ---------- */
@@ -1355,8 +1409,16 @@ function renderTripsFull(){
   if(tripFilterType!=='all') list = list.filter(t=>t.type===tripFilterType);
   const wrap = document.getElementById('tripCardsFull');
   if(!list.length){ wrap.innerHTML = `<div class="panel" style="text-align:center; color:var(--muted); padding:40px;">No trips match this filter.</div>`; return; }
+  const capped = list.slice(0,40);
+  const newIds = capped.map(t=>t.id);
+  const existingIds = Array.from(wrap.querySelectorAll('[data-trip-id]')).map(c=>c.dataset.tripId);
+  const sameSet = existingIds.length===newIds.length && existingIds.every((id,i)=>id===newIds[i]);
+  if(sameSet){
+    capped.forEach(trip=>{ const card = wrap.querySelector(`[data-trip-id="${trip.id}"]`); if(card) updateTripCardInPlace(card, trip); });
+    return;
+  }
   const grouped = {};
-  list.slice(0,40).forEach(t=>{
+  capped.forEach(t=>{
     const city = t.origin.id.startsWith('MS') ? t.dest.city : t.origin.city;
     (grouped[city]=grouped[city]||[]).push(t);
   });
@@ -1627,6 +1689,56 @@ function tickClock(){
 setInterval(tickClock,1000); tickClock();
 
 /* ---------- SIMULATION LOOP ---------- */
+// Advances active trips' progress in small steps (called by the fast loop below, ~12x/sec of
+// the old cadence) so cascade movement glides continuously instead of jumping in big increments
+// once every 4 seconds. Completion logic (delivery, backhaul, refill) fires whenever progress
+// crosses 100, same as before — just checked far more often.
+function advanceTrips(){
+  trips.filter(t=>t.status==='enroute').forEach(trip=>{
+    trip.progress = Math.min(100, trip.progress + rand(0.7,1.2));
+    if(trip.progress>=100){
+      trip.progress = 100; trip.status='delivered';
+      const truck = trucks.find(tr=>tr.id===trip.truckId);
+      if(truck){ truck.busy=false; truck.currentTripId=null; }
+      const cascade = cascadeById(trip.cascadeId);
+      deliveredToday++;
+      if(trip.type==='delivery'){
+        const ds = daughterById(trip.dest.id);
+        const oldCascadeId = ds.activeCascadeId;
+        cascade.status = 'at_daughter_active'; cascade.pressure = 100; cascade.locType='daughter'; cascade.location=ds.id;
+        ds.activeCascadeId = cascade.id; ds.pressure = 100;
+        pushEvent(ds, 'ok', `Full cascade ${cascade.id} delivered to ${ds.name} — pressure restored to 100%`);
+        // backhaul: send old cascade back to the home mother station for refill
+        if(oldCascadeId){
+          const oldC = cascadeById(oldCascadeId);
+          if(oldC && oldC.id!==cascade.id){
+            const homeMs = motherById(ds.motherId);
+            const backTrip = createTrip(ds, homeMs, oldC, 'pickup');
+            if(backTrip) pushEvent(ds, 'ok', `Backhaul: empty cascade ${oldC.id} routed to ${homeMs.name} for refill (optimized ${backTrip.savingsPct.toFixed(0)}%)`);
+          }
+        }
+      } else if(trip.type==='pickup'){
+        const ms = motherById(trip.dest.id);
+        cascade.status='at_mother_filling'; cascade.pressure = rand(2,8); cascade.locType='mother'; cascade.location=ms.id;
+        const emptyBay = ms.bays.findIndex(b=>b===null);
+        if(emptyBay>=0){ ms.bays[emptyBay] = { cascadeId: cascade.id }; }
+        pushEvent({name:ms.name,city:ms.city,id:ms.id}, 'ok', `Empty cascade ${cascade.id} returned to ${ms.name} — refilling started`);
+      }
+      document.getElementById('navTripCount').textContent = trips.filter(t=>t.status==='enroute').length;
+    }
+  });
+}
+// Fast loop: only handles trip movement, on whichever view is currently showing it. Kept
+// separate from simulateTick so the heavier per-station simulation stays on its slower cadence.
+function fastTick(){
+  advanceTrips();
+  const activeView = document.querySelector('.view.active').id;
+  if(activeView==='view-overview') renderMiniTrips();
+  if(activeView==='view-map') renderTripsOnMap();
+  if(activeView==='view-trips') renderTripsFull();
+}
+setInterval(fastTick, 300);
+
 function simulateTick(){
   // 1. deplete daughter station pressure (dispensing)
   daughterStations.forEach(ds=>{
@@ -1654,46 +1766,11 @@ function simulateTick(){
     });
   });
 
-  // 3. progress active trips
-  trips.filter(t=>t.status==='enroute').forEach(trip=>{
-    trip.progress = Math.min(100, trip.progress + rand(9,16));
-    if(trip.progress>=100){
-      trip.progress = 100; trip.status='delivered';
-      const truck = trucks.find(tr=>tr.id===trip.truckId);
-      if(truck){ truck.busy=false; truck.currentTripId=null; }
-      const cascade = cascadeById(trip.cascadeId);
-      deliveredToday++;
-      if(trip.type==='delivery'){
-        const ds = daughterById(trip.dest.id);
-        const oldCascadeId = ds.activeCascadeId;
-        cascade.status = 'at_daughter_active'; cascade.pressure = 100; cascade.locType='daughter'; cascade.location=ds.id;
-        ds.activeCascadeId = cascade.id; ds.pressure = 100;
-        pushEvent(ds, 'ok', `Full cascade ${cascade.id} delivered to ${ds.name} — pressure restored to 100%`);
-        // backhaul: send old cascade back to nearest mother for refill
-        if(oldCascadeId){
-          const oldC = cascadeById(oldCascadeId);
-          if(oldC && oldC.id!==cascade.id){
-            const nearestMs = motherStations.slice().sort((a,b)=>haversine(ds,a)-haversine(ds,b))[0];
-            const backTrip = createTrip(ds, nearestMs, oldC, 'pickup');
-            if(backTrip) pushEvent(ds, 'ok', `Backhaul: empty cascade ${oldC.id} routed to ${nearestMs.name} for refill (optimized ${backTrip.savingsPct.toFixed(0)}%)`);
-          }
-        }
-      } else if(trip.type==='pickup'){
-        const ms = motherById(trip.dest.id);
-        cascade.status='at_mother_filling'; cascade.pressure = rand(2,8); cascade.locType='mother'; cascade.location=ms.id;
-        const emptyBay = ms.bays.findIndex(b=>b===null);
-        if(emptyBay>=0){ ms.bays[emptyBay] = { cascadeId: cascade.id }; }
-        pushEvent({name:ms.name,city:ms.city,id:ms.id}, 'ok', `Empty cascade ${cascade.id} returned to ${ms.name} — refilling started`);
-      }
-      document.getElementById('navTripCount').textContent = trips.filter(t=>t.status==='enroute').length;
-    }
-  });
-
-  // 4. delivery hourly bucket (for chart)
+  // 3. delivery hourly bucket (for chart)
   const hourIdx = new Date().getHours()%12;
   deliveryHourly[hourIdx] = trips.filter(t=>t.status==='delivered').length;
 
-  // 5. auto-allocation
+  // 4. auto-allocation
   if(engineActive) runAllocation(false);
   updateEnginePanel();
 
@@ -1701,7 +1778,7 @@ function simulateTick(){
 
   const activeView = document.querySelector('.view.active').id;
   if(activeView==='view-overview'){ initDashboardCharts(); renderDryoutTable(); renderMotherBarsOverview(); renderMiniTrips(); }
-  if(activeView==='view-map') renderMap();
+  if(activeView==='view-map') renderStationsOnMap();
   if(activeView==='view-mothers') renderMotherCards();
   if(activeView==='view-daughters') renderDaughterList();
   if(activeView==='view-fleet') renderFleetTable();
